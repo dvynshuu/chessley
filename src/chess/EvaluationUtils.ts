@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js';
 import { EngineScore, PieceColor } from './types';
 
 /**
@@ -157,4 +158,69 @@ export function getEvaluationBarPercentage(whiteScore: EngineScore): number {
   // Sigmoid mapped to [5, 95] percent range so bar is always visible
   const sigmoid = 1 / (1 + Math.exp(-0.004 * cp));
   return 5 + sigmoid * 90;
+}
+
+/**
+ * Converts a UCI move list (e.g. ["e2e4", "e7e5", "g1f3"]) starting from a FEN
+ * into human-readable SAN notation with move numbers (e.g. ["1. e4", "e5", "2. Nf3"]).
+ */
+export function formatUciPvToSan(
+  fen: string,
+  uciMoves: string[],
+  maxMoves = 8
+): Array<{ uci: string; san: string; moveLabel: string }> {
+  if (!uciMoves || uciMoves.length === 0) return [];
+
+  const result: Array<{ uci: string; san: string; moveLabel: string }> = [];
+  try {
+    const chess = new Chess(fen);
+    const fenParts = fen.split(' ');
+    let moveNum = parseInt(fenParts[5] || '1', 10) || 1;
+    let turn: PieceColor = fenParts[1] === 'b' ? 'b' : 'w';
+
+    const limit = Math.min(maxMoves, uciMoves.length);
+    for (let i = 0; i < limit; i++) {
+      const uci = uciMoves[i];
+      if (!uci || uci.length < 4) break;
+      const from = uci.slice(0, 2);
+      const to = uci.slice(2, 4);
+      const promotion = uci.length > 4 ? uci[4].toLowerCase() : undefined;
+
+      const moved = chess.move({
+        from: from as any,
+        to: to as any,
+        promotion: promotion as any,
+      });
+
+      if (!moved) break;
+
+      const prefix =
+        turn === 'w'
+          ? `${moveNum}. `
+          : i === 0
+          ? `${moveNum}... `
+          : '';
+
+      result.push({
+        uci,
+        san: moved.san,
+        moveLabel: `${prefix}${moved.san}`,
+      });
+
+      if (turn === 'b') {
+        moveNum++;
+        turn = 'w';
+      } else {
+        turn = 'b';
+      }
+    }
+  } catch {
+    return uciMoves.slice(0, maxMoves).map((uci) => ({
+      uci,
+      san: uci,
+      moveLabel: uci,
+    }));
+  }
+
+  return result;
 }

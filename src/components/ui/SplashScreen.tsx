@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ChessleyLogo } from './ChessleyLogo';
 
 interface SplashScreenProps {
   onComplete?: () => void;
@@ -8,16 +9,15 @@ interface SplashScreenProps {
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({
   onComplete,
-  minDurationMs = 2400,
+  minDurationMs = 1500,
   forceShow = false,
 }) => {
   const [isVisible, setIsVisible] = useState(false);
   const [isFadingOut, setIsFadingOut] = useState(false);
-  const [progress, setProgress] = useState(12);
-  const [statusText, setStatusText] = useState('Initializing Stockfish 19 Wasm...');
+  const [progress, setProgress] = useState(18);
+  const [statusText, setStatusText] = useState('Starting Stockfish 19 Engine…');
 
   useEffect(() => {
-    // Check if user already saw splash in current browser session
     const hasSeen = sessionStorage.getItem('chessley_splash_viewed');
     if (hasSeen && !forceShow) {
       if (onComplete) onComplete();
@@ -26,30 +26,23 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
     setIsVisible(true);
 
-    // Dynamic boot progress steps
     const step1 = setTimeout(() => {
-      setProgress(48);
-      setStatusText('Calibrating Neural Architecture & Multi-Threads...');
-    }, minDurationMs * 0.28);
+      setProgress(58);
+      setStatusText('Loading Chessboard & Evaluation Engine…');
+    }, minDurationMs * 0.32);
 
     const step2 = setTimeout(() => {
-      setProgress(85);
-      setStatusText('Loading Master Opening & Endgame Syzygy Tables...');
-    }, minDurationMs * 0.65);
-
-    const step3 = setTimeout(() => {
       setProgress(100);
-      setStatusText('Precision Grandmaster Workstation Ready');
-    }, minDurationMs * 0.9);
+      setStatusText('Ready for Game Review');
+    }, minDurationMs * 0.78);
 
     const finishTimer = setTimeout(() => {
       dismiss();
-    }, minDurationMs + 400);
+    }, minDurationMs + 250);
 
     return () => {
       clearTimeout(step1);
       clearTimeout(step2);
-      clearTimeout(step3);
       clearTimeout(finishTimer);
     };
   }, [minDurationMs, forceShow, onComplete]);
@@ -60,10 +53,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     setTimeout(() => {
       setIsVisible(false);
       if (onComplete) onComplete();
-    }, 500);
+    }, 320);
   };
 
-  // Keyboard dismiss (Space, Enter, Escape)
   useEffect(() => {
     if (!isVisible) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -86,154 +78,99 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         position: 'fixed',
         inset: 0,
         zIndex: 9999,
-        backgroundColor: '#080a0f',
+        backgroundColor: '#302e2b',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
         cursor: 'pointer',
         opacity: isFadingOut ? 0 : 1,
-        transition: 'opacity 0.5s cubic-bezier(0.16, 1, 0.3, 1), transform 0.5s cubic-bezier(0.16, 1, 0.3, 1)',
-        transform: isFadingOut ? 'scale(1.02)' : 'scale(1)',
+        transition: 'opacity 0.3s ease',
         pointerEvents: isFadingOut ? 'none' : 'auto',
       }}
     >
-      {/* Top Skip Indicator */}
       <div
         style={{
           position: 'absolute',
-          top: '24px',
-          right: '28px',
-          fontSize: '11px',
+          top: '20px',
+          right: '24px',
+          fontSize: '12px',
           fontWeight: 600,
-          color: '#94a3b8',
-          letterSpacing: '0.4px',
+          color: '#c3c2c0',
           padding: '6px 12px',
           borderRadius: '6px',
-          background: '#0f121a',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-          boxShadow: '0 1px 2px rgba(0, 0, 0, 0.4)',
+          backgroundColor: '#262421',
+          border: '1px solid #3c3a37',
         }}
       >
-        Press Space or Click to skip
+        Click or press Space to skip
       </div>
 
-      {/* Centerpiece Container */}
       <div
         style={{
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          gap: '24px',
-          maxWidth: '460px',
+          gap: '18px',
+          maxWidth: '380px',
           width: '90%',
           textAlign: 'center',
-          animation: 'fadeInScale 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards',
         }}
       >
-        {/* Architectural Knight Emblem Tile */}
-        <div
-          style={{
-            position: 'relative',
-            width: '136px',
-            height: '136px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <img
-            src="/icons/icon-512x512.png"
-            alt="Chessley Master Emblem"
-            width={128}
-            height={128}
-            style={{
-              objectFit: 'contain',
-              borderRadius: '24px',
-              boxShadow: '0 16px 40px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.12)',
-              border: '1px solid rgba(200, 170, 110, 0.3)',
-              backgroundColor: '#0f121a',
-              zIndex: 2,
-            }}
-          />
-        </div>
+        <ChessleyLogo size={76} />
 
-        {/* Brand Typography */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
+        <div>
           <h1
             style={{
-              fontSize: '32px',
-              fontWeight: 900,
-              letterSpacing: '4px',
-              textTransform: 'uppercase',
+              fontSize: '30px',
+              fontWeight: 800,
+              letterSpacing: '-0.4px',
               margin: 0,
-              fontFamily: "'Inter', sans-serif",
-              color: '#f8fafc',
+              fontFamily: "'Montserrat', 'Inter', sans-serif",
+              color: '#ffffff',
             }}
           >
-            CHESSLEY
+            Chessley
           </h1>
-
-          <div
-            style={{
-              fontSize: '11px',
-              fontWeight: 700,
-              color: '#94a3b8',
-              letterSpacing: '2px',
-              textTransform: 'uppercase',
-            }}
-          >
-            Precision Stockfish 19 Workstation
+          <div style={{ fontSize: '13px', fontWeight: 600, color: '#9e9c99', marginTop: '4px' }}>
+            Game Review &amp; Stockfish 19 Analysis
           </div>
         </div>
 
-        {/* Loading Progress Bar & Status */}
-        <div style={{ width: '100%', marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '6px' }}>
           <div
             style={{
               width: '100%',
-              height: '4px',
-              backgroundColor: '#151923',
-              borderRadius: '2px',
+              height: '6px',
+              backgroundColor: '#21201d',
+              borderRadius: '4px',
               overflow: 'hidden',
-              position: 'relative',
-              boxShadow: 'inset 0 1px 2px rgba(0, 0, 0, 0.5)',
-              border: '1px solid rgba(255, 255, 255, 0.06)',
             }}
           >
             <div
               style={{
                 width: `${progress}%`,
                 height: '100%',
-                backgroundColor: '#c8aa6e',
-                borderRadius: '2px',
-                transition: 'width 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
+                backgroundColor: '#81b64c',
+                borderRadius: '4px',
+                transition: 'width 0.3s ease',
               }}
             />
           </div>
-
           <div
+            className="tabular-nums"
             style={{
               display: 'flex',
               justifyContent: 'space-between',
-              alignItems: 'center',
-              fontSize: '11px',
-              color: '#64748b',
-              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: '12px',
+              color: '#9e9c99',
             }}
           >
-            <span style={{ color: '#94a3b8' }}>{statusText}</span>
-            <span style={{ color: '#c8aa6e', fontWeight: 700 }}>{progress}%</span>
+            <span>{statusText}</span>
+            <span style={{ color: '#81b64c', fontWeight: 700 }}>{progress}%</span>
           </div>
         </div>
       </div>
-
-      <style>{`
-        @keyframes fadeInScale {
-          0% { opacity: 0; transform: scale(0.95); }
-          100% { opacity: 1; transform: scale(1); }
-        }
-      `}</style>
     </div>
   );
 };

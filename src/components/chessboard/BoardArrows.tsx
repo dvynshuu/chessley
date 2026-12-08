@@ -17,20 +17,19 @@ interface BoardArrowsProps {
 export const BoardArrows: React.FC<BoardArrowsProps> = ({ arrows, orientation }) => {
   if (arrows.length === 0) return null;
 
-  // Convert chess square (e.g. 'e4') to 0-100 viewBox percentages
   const squareToCoords = (square: string): { x: number; y: number } | null => {
     if (square.length < 2) return null;
-    const file = square.charCodeAt(0) - 97; // 0 to 7 (a to h)
-    const rank = parseInt(square[1], 10) - 1; // 0 to 7 (1 to 8)
+    const file = square.charCodeAt(0) - 97;
+    const rank = parseInt(square[1], 10) - 1;
     if (file < 0 || file > 7 || rank < 0 || rank > 7) return null;
 
     const col = orientation === 'w' ? file : 7 - file;
     const row = orientation === 'w' ? 7 - rank : rank;
 
-    const x = col * 12.5 + 6.25;
-    const y = row * 12.5 + 6.25;
-
-    return { x, y };
+    return {
+      x: col * 12.5 + 6.25,
+      y: row * 12.5 + 6.25,
+    };
   };
 
   return (
@@ -46,22 +45,17 @@ export const BoardArrows: React.FC<BoardArrowsProps> = ({ arrows, orientation })
       }}
     >
       <defs>
-        {/* Crisp Physical Drop Shadow for Contrast without Radioactive Glow */}
-        <filter id="arrow-tactile-shadow" x="-20%" y="-20%" width="140%" height="140%">
-          <feDropShadow dx="0" dy="1.2" stdDeviation="1" floodColor="#000000" floodOpacity="0.65" />
-        </filter>
-
         {arrows.map((arr, i) => (
           <marker
             key={`marker_${i}`}
             id={`arrowhead_${i}`}
-            markerWidth="5"
-            markerHeight="5"
-            refX="3"
-            refY="2.5"
+            markerWidth="4.6"
+            markerHeight="4.6"
+            refX="2.7"
+            refY="2.3"
             orient="auto"
           >
-            <polygon points="0 0.8, 4.5 2.5, 0 4.2" fill={arr.color} />
+            <polygon points="0 0.6, 4.2 2.3, 0 4.0" fill={arr.color} />
           </marker>
         ))}
       </defs>
@@ -71,25 +65,24 @@ export const BoardArrows: React.FC<BoardArrowsProps> = ({ arrows, orientation })
         const p2 = squareToCoords(arr.to);
         if (!p1 || !p2) return null;
 
-        // Calculate shortened endpoint so arrow tip stops cleanly before center of piece
         const dx = p2.x - p1.x;
         const dy = p2.y - p1.y;
         const dist = Math.sqrt(dx * dx + dy * dy);
         if (dist === 0) return null;
 
-        const shorten = 3.6;
+        const shorten = 3.8;
         const endX = p2.x - (dx / dist) * shorten;
         const endY = p2.y - (dy / dist) * shorten;
 
         return (
-          <g key={`arrow_${i}`} opacity={arr.opacity ?? 0.88} filter="url(#arrow-tactile-shadow)">
+          <g key={`arrow_${i}`} opacity={arr.opacity ?? 0.85}>
             <line
               x1={p1.x}
               y1={p1.y}
               x2={endX}
               y2={endY}
               stroke={arr.color}
-              strokeWidth={arr.width ?? 2.8}
+              strokeWidth={arr.width ?? 3.2}
               strokeLinecap="round"
               markerEnd={`url(#arrowhead_${i})`}
             />

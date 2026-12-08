@@ -18,9 +18,11 @@ export class AnalysisScheduler {
 
   private isRunning = false;
   private isPaused = false;
+  private pauseResolvers: Array<() => void> = [];
   private abortController: AbortController | null = null;
 
   private currentGame: ChessGame | null = null;
+  private lastGameId: string | null = null;
   private analyses: Record<number, MoveAnalysis> = {};
   private positionEvaluations: Map<string, EngineAnalysisResult> = new Map();
 
@@ -46,11 +48,28 @@ export class AnalysisScheduler {
     return this.isRunning;
   }
 
-  /**
-   * Starts whole-game analysis.
-   */
-  public async startAnalysis(game: ChessGame, callbacks: SchedulerCallbacks = {}): Promise<void> {
-    this.stop(); // Stop any ongoing analysis
+  private async waitIfPaused(signal: AbortSignal): Promise<void> {
+    while (this.isPaused && !signal.aborted) {
+      await new Promise<void>((resolve) => {
+        this.pauseResolvers.push(resolve);
+      });
+    }
+  }
+
+  private releasePauseWaiters(): void {
+    const waiters = this.pauseResolvers;
+    this.pauseResolvers = [];
+    for (const resolve of waiters) {
+      resolve();
+    }
+  }
+
+  public async startAnalysis(
+    game: ChessGame,
+    callbacks: SchedulerCallbacks = {},
+    priorityPly = 0
+  ): Promise<void> {
+    this.stop();
 
     this.currentGame = game;
     this.analyses = {};
@@ -63,12 +82,14 @@ export class AnalysisScheduler {
     const signal = this.abortController.signal;
 
     try {
-      await this.engineManager.initialize();
-      await this.engineManager.newGame();
+      await this.engineManager.ensurePoolReady();
+      if (this.lastGameId !== game.id) {
+        await this.engineManager.newGame(false);
+        this.lastGameId = game.id;
+      }
 
       const config = this.engineManager.getConfig();
-      
-      // Determine adaptive depths for Pass 1 and Pass 2
+
       let pass1Depth = 12;
       let pass1TimeMs = 250;
       let pass2Depth = 18;
@@ -78,12 +99,12 @@ export class AnalysisScheduler {
         pass1Depth = 14;
         pass1TimeMs = 350;
         pass2Depth = Math.max(24, config.depth);
-        pass2TimeMs = 2000;
+        pass2TimeMs = 1800;
       } else if (config.mode === 'deep') {
         pass1Depth = 14;
         pass1TimeMs = 300;
         pass2Depth = 20;
-        pass2TimeMs = 1200;
+        pass2TimeMs = 1100;
       } else if (config.mode === 'fast') {
         pass1Depth = 10;
         pass1TimeMs = 150;
@@ -96,28 +117,43 @@ export class AnalysisScheduler {
         pass2TimeMs = config.timeLimitMs || 1000;
       }
 
-      // Collect all FEN positions in game order
-      // Position 0 is initial position before move 1
-      const fens: string[] = [game.moves[0]?.fenBefore || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'];
+      const fens: string[] = [
+        game.moves[0]?.fenBefore ||
+          'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      ];
       for (const m of game.moves) {
         fens.push(m.fenAfter);
       }
 
-      const totalPositions = fens.length;
-      let completedPositions = 0;
+      const normalizedKeys = fens.map((f) => AnalysisCache.normalizeFenKey(f));
 
-      // Deduplicate unique FENs for optimal engine efficiency
-      const uniqueFens = Array.from(new Set(fens));
-      const concurrency = Math.min(3, Math.max(2, this.engineManager.getWorkerCount() - 1));
+      // Build deduplicated queue ordered outward from priorityPly (or start)
+      const uniqueMap = new Map<string, string>();
+      const startIndex = Math.max(0, Math.min(priorityPly, fens.length - 1));
+      const orderIndices: number[] = [];
+      for (let i = startIndex; i < fens.length; i++) orderIndices.push(i);
+      for (let i = 0; i < startIndex; i++) orderIndices.push(i);
 
-      // Helper: try completing any plies that have both before and after evals ready
+      const uniqueQueue: Array<{ key: string; fen: string }> = [];
+      for (const idx of orderIndices) {
+        const key = normalizedKeys[idx];
+        if (!uniqueMap.has(key)) {
+          uniqueMap.set(key, fens[idx]);
+          uniqueQueue.push({ key, fen: fens[idx] });
+        }
+      }
+
+      const totalUnique = uniqueQueue.length;
+      let completedPass1 = 0;
+      const concurrency = Math.max(2, this.engineManager.getWorkerCount() - 1);
+
       const checkAndCompletePlies = () => {
         for (let i = 1; i <= game.moves.length; i++) {
           if (this.analyses[i]) continue;
-          const prevFen = fens[i - 1];
-          const currFen = fens[i];
-          const evalBefore = this.positionEvaluations.get(prevFen);
-          const evalAfter = this.positionEvaluations.get(currFen);
+          const prevKey = normalizedKeys[i - 1];
+          const currKey = normalizedKeys[i];
+          const evalBefore = this.positionEvaluations.get(prevKey);
+          const evalAfter = this.positionEvaluations.get(currKey);
 
           if (evalBefore && evalAfter) {
             const moveAnalysis = GameAnalyzer.evaluateMove(game, i, evalBefore, evalAfter);
@@ -127,109 +163,131 @@ export class AnalysisScheduler {
         }
       };
 
-      // PASS 1: Parallel Fast Scan across unique FEN positions
-      let fenIdx = 0;
+      // PASS 1: Parallel Scan across deduplicated 4-field FENs
+      let queueIdx = 0;
       const runWorkerPass1 = async () => {
-        while (fenIdx < uniqueFens.length) {
+        while (queueIdx < uniqueQueue.length) {
           if (signal.aborted) break;
-          while (this.isPaused) {
+          if (this.isPaused) {
+            await this.waitIfPaused(signal);
             if (signal.aborted) break;
-            await new Promise((r) => setTimeout(r, 100));
           }
 
-          const currentIdx = fenIdx++;
-          if (currentIdx >= uniqueFens.length) break;
-          const fen = uniqueFens[currentIdx];
+          const myIdx = queueIdx++;
+          if (myIdx >= uniqueQueue.length) break;
+          const { key, fen } = uniqueQueue[myIdx];
 
           let evalResult = await this.cache.get(fen, pass1Depth);
           if (!evalResult) {
             evalResult = await this.engineManager.analyzeBackground(fen, {
               depth: pass1Depth,
               timeMs: pass1TimeMs,
+              multiPv: 1,
               signal,
             });
-            await this.cache.set(fen, pass1Depth, evalResult);
+            // Persist in cache without stalling worker loop
+            void this.cache.set(fen, pass1Depth, evalResult);
           }
 
-          this.positionEvaluations.set(fen, evalResult);
-          completedPositions++;
+          this.positionEvaluations.set(key, evalResult);
+          completedPass1++;
 
           checkAndCompletePlies();
 
-          const pct = Math.round((completedPositions / (totalPositions * 1.5)) * 100);
-          this.callbacks.onProgress?.(completedPositions, totalPositions, pct);
+          const pct = Math.min(72, Math.round((completedPass1 / Math.max(1, totalUnique)) * 72));
+          this.callbacks.onProgress?.(completedPass1, totalUnique, pct);
         }
       };
 
-      // Run parallel batch workers for Pass 1
-      const pass1Workers = Array.from({ length: concurrency }, () => runWorkerPass1());
-      await Promise.all(pass1Workers);
-
-      // Final check for any remaining plies from Pass 1
+      await Promise.all(Array.from({ length: concurrency }, () => runWorkerPass1()));
       checkAndCompletePlies();
 
-      // PASS 2: Parallel Deep Refinement on Critical Positions
-      // Re-evaluates blunders, mistakes, and missed wins with deep tactical search
+      // PASS 2: Parallel Deep Tactical Refinement with MultiPV=2 on Critical Plies
       if (!signal.aborted) {
         const criticalPlies = Object.values(this.analyses)
-          .filter((a) => a.classification === 'blunder' || a.classification === 'mistake' || a.classification === 'missed_win')
+          .filter(
+            (a) =>
+              a.classification === 'blunder' ||
+              a.classification === 'mistake' ||
+              a.classification === 'missed_win' ||
+              a.winProbabilityLoss >= 10
+          )
           .map((a) => a.ply);
 
+        const totalCritical = criticalPlies.length;
+        let completedPass2 = 0;
+
         const deepEvalPromiseMap = new Map<string, Promise<EngineAnalysisResult>>();
-        const getDeepEval = (targetFen: string): Promise<EngineAnalysisResult> => {
-          if (deepEvalPromiseMap.has(targetFen)) {
-            return deepEvalPromiseMap.get(targetFen)!;
+        const getDeepEval = (
+          targetFen: string,
+          requiredMultiPv: number
+        ): Promise<EngineAnalysisResult> => {
+          const normKey = AnalysisCache.normalizeFenKey(targetFen);
+          const mapKey = `${normKey}__mpv${requiredMultiPv}`;
+          if (deepEvalPromiseMap.has(mapKey)) {
+            return deepEvalPromiseMap.get(mapKey)!;
           }
           const p = (async () => {
-            let res = await this.cache.get(targetFen, pass2Depth);
+            let res = await this.cache.get(targetFen, pass2Depth, requiredMultiPv);
             if (!res) {
               res = await this.engineManager.analyzeBackground(targetFen, {
                 depth: pass2Depth,
                 timeMs: pass2TimeMs,
+                multiPv: requiredMultiPv,
                 signal,
               });
-              await this.cache.set(targetFen, pass2Depth, res);
+              void this.cache.set(targetFen, pass2Depth, res);
             }
-            this.positionEvaluations.set(targetFen, res);
+            this.positionEvaluations.set(normKey, res);
             return res;
           })();
-          deepEvalPromiseMap.set(targetFen, p);
+          deepEvalPromiseMap.set(mapKey, p);
           return p;
         };
 
-        let criticalIdx = 0;
-        const runWorkerPass2 = async () => {
-          while (criticalIdx < criticalPlies.length) {
-            if (signal.aborted) break;
-            while (this.isPaused) {
+        if (totalCritical > 0) {
+          let criticalIdx = 0;
+          const runWorkerPass2 = async () => {
+            while (criticalIdx < totalCritical) {
               if (signal.aborted) break;
-              await new Promise((r) => setTimeout(r, 100));
+              if (this.isPaused) {
+                await this.waitIfPaused(signal);
+                if (signal.aborted) break;
+              }
+
+              const myCritIdx = criticalIdx++;
+              if (myCritIdx >= totalCritical) break;
+              const ply = criticalPlies[myCritIdx];
+              const move = game.moves[ply - 1];
+              if (!move) continue;
+
+              // MultiPV=2 on fenBefore provides pvGapCp for Great Move (!) tactical singularity detection
+              const [deepBefore, deepAfter] = await Promise.all([
+                getDeepEval(move.fenBefore, 2),
+                getDeepEval(move.fenAfter, 1),
+              ]);
+
+              const refined = GameAnalyzer.evaluateMove(game, ply, deepBefore, deepAfter);
+              this.analyses[ply] = refined;
+              this.callbacks.onPlyComplete?.(ply, refined);
+
+              completedPass2++;
+              const pct =
+                72 + Math.round((completedPass2 / Math.max(1, totalCritical)) * 28);
+              this.callbacks.onProgress?.(
+                totalUnique + completedPass2,
+                totalUnique + totalCritical,
+                Math.min(99, pct)
+              );
             }
+          };
 
-            const currentCritIdx = criticalIdx++;
-            if (currentCritIdx >= criticalPlies.length) break;
-            const ply = criticalPlies[currentCritIdx];
-            const move = game.moves[ply - 1];
-            if (!move) continue;
-
-            // Deep evaluate before and after position with deduplication
-            const [deepBefore, deepAfter] = await Promise.all([
-              getDeepEval(move.fenBefore),
-              getDeepEval(move.fenAfter),
-            ]);
-
-            const refined = GameAnalyzer.evaluateMove(game, ply, deepBefore, deepAfter);
-            this.analyses[ply] = refined;
-            this.callbacks.onPlyComplete?.(ply, refined);
-          }
-        };
-
-        const pass2Workers = Array.from({ length: concurrency }, () => runWorkerPass2());
-        await Promise.all(pass2Workers);
+          await Promise.all(Array.from({ length: concurrency }, () => runWorkerPass2()));
+        }
       }
 
       if (!signal.aborted) {
-        this.callbacks.onProgress?.(totalPositions, totalPositions, 100);
+        this.callbacks.onProgress?.(fens.length, fens.length, 100);
         const summary = GameAnalyzer.computeSummary(game, this.analyses);
         this.callbacks.onComplete?.(summary);
       }
@@ -241,6 +299,7 @@ export class AnalysisScheduler {
     } finally {
       this.isRunning = false;
       this.isPaused = false;
+      this.releasePauseWaiters();
     }
   }
 
@@ -250,6 +309,7 @@ export class AnalysisScheduler {
 
   public resume(): void {
     this.isPaused = false;
+    this.releasePauseWaiters();
   }
 
   public stop(): void {
@@ -259,5 +319,6 @@ export class AnalysisScheduler {
     }
     this.isRunning = false;
     this.isPaused = false;
+    this.releasePauseWaiters();
   }
 }

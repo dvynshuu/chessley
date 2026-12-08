@@ -25,9 +25,7 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
+      if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
@@ -41,6 +39,7 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
     'best',
     'excellent',
     'good',
+    'book',
     'inaccuracy',
     'mistake',
     'blunder',
@@ -58,7 +57,7 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.75)',
+        backgroundColor: 'rgba(0, 0, 0, 0.7)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -69,17 +68,16 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
       <div
         style={{
           width: '100%',
-          maxWidth: '680px',
+          maxWidth: '640px',
           maxHeight: '90vh',
-          backgroundColor: '#0f121a',
-          borderRadius: '12px',
-          border: '1px solid rgba(255, 255, 255, 0.1)',
+          backgroundColor: '#262421',
+          borderRadius: '8px',
+          border: '1px solid #3c3a37',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
-          boxShadow: '0 24px 64px -8px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.08)',
-          fontFamily: "'Inter', sans-serif",
-          color: '#f8fafc',
+          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.75)',
+          color: '#ffffff',
         }}
       >
         {/* Header */}
@@ -88,15 +86,16 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: '16px 20px',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+            padding: '14px 18px',
+            backgroundColor: '#21201d',
+            borderBottom: '1px solid #1b1a17',
           }}
         >
           <div>
-            <h2 id="summary-modal-title" className="text-balance" style={{ fontSize: '18px', fontWeight: 800, margin: 0 }}>
-              Game Review & Accuracy
+            <h2 id="summary-modal-title" style={{ fontSize: '18px', fontWeight: 800, margin: 0 }}>
+              Game Review
             </h2>
-            <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '2px' }}>
+            <div style={{ fontSize: '12px', color: '#9e9c99', marginTop: '2px' }}>
               {game.white.name} vs {game.black.name} ({game.result})
             </div>
           </div>
@@ -107,127 +106,132 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
             style={{
               background: 'none',
               border: 'none',
-              color: '#94a3b8',
+              color: '#9e9c99',
               cursor: 'pointer',
-              padding: '4px',
+              padding: '6px',
+              borderRadius: '4px',
+              display: 'flex',
             }}
           >
             <X size={20} aria-hidden="true" />
           </button>
         </div>
 
-        {/* Scrollable Body */}
+        {/* Body */}
         <div
           style={{
-            padding: '20px',
+            padding: '18px',
             overflowY: 'auto',
             display: 'flex',
             flexDirection: 'column',
-            gap: '20px',
+            gap: '16px',
           }}
         >
-          {/* Accuracy Score Cards */}
+          {/* Classic Chess.com White vs Black Accuracy Tiles */}
           <div
             style={{
               display: 'grid',
               gridTemplateColumns: '1fr 1fr',
-              gap: '14px',
+              gap: '12px',
             }}
           >
-            {/* White Accuracy */}
             <div
               style={{
-                backgroundColor: '#151923',
-                borderRadius: '8px',
-                padding: '16px',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
-                boxShadow: '0 1px 3px rgba(0, 0, 0, 0.3)',
+                backgroundColor: '#302e2b',
+                borderRadius: '6px',
+                padding: '14px',
+                border: '1px solid #3c3a37',
                 textAlign: 'center',
               }}
             >
-              <div style={{ fontSize: '13px', fontWeight: 700, color: '#f8fafc' }}>
-                {game.white.name} (White)
+              <div style={{ fontSize: '13px', fontWeight: 700, color: '#ffffff' }}>
+                {game.white.name}
               </div>
               <div
                 className="tabular-nums"
                 style={{
-                  fontSize: '36px',
+                  display: 'inline-block',
+                  marginTop: '8px',
+                  padding: '6px 16px',
+                  borderRadius: '6px',
+                  backgroundColor: '#ffffff',
+                  color: '#262421',
+                  fontSize: '28px',
                   fontWeight: 900,
-                  color: '#10b981',
-                  margin: '8px 0',
-                  fontFamily: "'JetBrains Mono', monospace",
                 }}
               >
-                {summary.whiteAccuracy}%
+                {summary.whiteAccuracy}
               </div>
-              <div style={{ fontSize: '11px', color: '#94a3b8' }}>Overall Accuracy</div>
+              <div style={{ fontSize: '11px', color: '#9e9c99', marginTop: '6px' }}>White Accuracy</div>
             </div>
 
-            {/* Black Accuracy */}
             <div
               style={{
-                backgroundColor: '#151923',
-                borderRadius: '8px',
-                padding: '16px',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
-                boxShadow: '0 1px 3px rgba(0, 0, 0, 0.3)',
+                backgroundColor: '#302e2b',
+                borderRadius: '6px',
+                padding: '14px',
+                border: '1px solid #3c3a37',
                 textAlign: 'center',
               }}
             >
-              <div style={{ fontSize: '13px', fontWeight: 700, color: '#f8fafc' }}>
-                {game.black.name} (Black)
+              <div style={{ fontSize: '13px', fontWeight: 700, color: '#ffffff' }}>
+                {game.black.name}
               </div>
               <div
                 className="tabular-nums"
                 style={{
-                  fontSize: '36px',
+                  display: 'inline-block',
+                  marginTop: '8px',
+                  padding: '6px 16px',
+                  borderRadius: '6px',
+                  backgroundColor: '#1b1a17',
+                  color: '#ffffff',
+                  border: '1px solid #484541',
+                  fontSize: '28px',
                   fontWeight: 900,
-                  color: '#c8aa6e',
-                  margin: '8px 0',
-                  fontFamily: "'JetBrains Mono', monospace",
                 }}
               >
-                {summary.blackAccuracy}%
+                {summary.blackAccuracy}
               </div>
-              <div style={{ fontSize: '11px', color: '#94a3b8' }}>Overall Accuracy</div>
+              <div style={{ fontSize: '11px', color: '#9e9c99', marginTop: '6px' }}>Black Accuracy</div>
             </div>
           </div>
 
-          {/* Classification Breakdown Table */}
+          {/* Classification Breakdown */}
           <div
             style={{
-              backgroundColor: '#1e293b',
-              borderRadius: '8px',
-              padding: '14px',
-              border: '1px solid rgba(255, 255, 255, 0.06)',
+              backgroundColor: '#21201d',
+              borderRadius: '6px',
+              padding: '12px',
+              border: '1px solid #363431',
             }}
           >
             <div
               style={{
-                fontSize: '13px',
+                fontSize: '12px',
                 fontWeight: 700,
-                color: '#94a3b8',
-                marginBottom: '12px',
+                color: '#c3c2c0',
+                marginBottom: '10px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
               }}
             >
-              <Award size={16} color="#38bdf8" aria-hidden="true" />
-              Move Classification Breakdown
+              <Award size={15} color="#81b64c" aria-hidden="true" />
+              Move Classifications
             </div>
 
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
               <caption className="sr-only">Move classification breakdown comparing White and Black counts</caption>
               <thead>
-                <tr style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                  <th scope="col" style={{ padding: '4px 8px', textAlign: 'center', width: '50px' }}>White</th>
+                <tr style={{ color: '#9e9c99', fontSize: '11px', textTransform: 'uppercase' }}>
+                  <th scope="col" style={{ padding: '4px 8px', textAlign: 'center', width: '56px' }}>White</th>
                   <th scope="col" style={{ padding: '4px 8px', textAlign: 'center' }}>Classification</th>
-                  <th scope="col" style={{ padding: '4px 8px', textAlign: 'center', width: '50px' }}>Black</th>
+                  <th scope="col" style={{ padding: '4px 8px', textAlign: 'center', width: '56px' }}>Black</th>
                 </tr>
               </thead>
               <tbody>
-                {classifications.map((key) => {
+                {classifications.map((key, idx) => {
                   const meta = CLASSIFICATION_META[key];
                   const countW = summary.classificationCounts.w[key] || 0;
                   const countB = summary.classificationCounts.b[key] || 0;
@@ -237,27 +241,34 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
                       key={key}
                       className="tabular-nums"
                       style={{
-                        backgroundColor: 'rgba(255, 255, 255, 0.02)',
-                        borderBottom: '1px solid rgba(255, 255, 255, 0.03)',
+                        backgroundColor: idx % 2 === 0 ? '#262421' : '#2b2926',
                       }}
                     >
-                      <td style={{ fontWeight: 700, textAlign: 'center', color: '#f8fafc', padding: '6px 8px' }}>
+                      <td style={{ fontWeight: 700, textAlign: 'center', color: '#ffffff', padding: '6px 8px' }}>
                         {countW}
                       </td>
-                      <td
-                        style={{
-                          textAlign: 'center',
-                          color: meta.color,
-                          fontWeight: 700,
-                          padding: '6px 8px',
-                        }}
-                      >
+                      <td style={{ textAlign: 'center', color: meta.color, fontWeight: 700, padding: '6px 8px' }}>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                          <span aria-hidden="true">{meta.symbol}</span>
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              width: '18px',
+                              height: '18px',
+                              borderRadius: '50%',
+                              backgroundColor: meta.color,
+                              color: '#ffffff',
+                              fontSize: '10px',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            {meta.symbol}
+                          </span>
                           <span>{meta.name}</span>
                         </span>
                       </td>
-                      <td style={{ fontWeight: 700, textAlign: 'center', color: '#f8fafc', padding: '6px 8px' }}>
+                      <td style={{ fontWeight: 700, textAlign: 'center', color: '#ffffff', padding: '6px 8px' }}>
                         {countB}
                       </td>
                     </tr>
@@ -267,38 +278,38 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
             </table>
           </div>
 
-          {/* Phase Performance Breakdown */}
+          {/* Phase Accuracy */}
           <div
             style={{
-              backgroundColor: '#1e293b',
-              borderRadius: '8px',
-              padding: '14px',
-              border: '1px solid rgba(255, 255, 255, 0.06)',
+              backgroundColor: '#21201d',
+              borderRadius: '6px',
+              padding: '12px',
+              border: '1px solid #363431',
             }}
           >
-            <div style={{ fontSize: '13px', fontWeight: 700, color: '#94a3b8', marginBottom: '10px' }}>
+            <div style={{ fontSize: '12px', fontWeight: 700, color: '#c3c2c0', marginBottom: '8px' }}>
               Phase Accuracy
             </div>
             {(() => {
               const fmtAcc = (val: number) => (val > 0 ? `${val}%` : '—');
               return (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
-                  <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: '11px', color: '#64748b' }}>Opening</div>
-                    <div className="tabular-nums" style={{ fontSize: '14px', fontWeight: 800, marginTop: '2px' }}>
-                      W: {fmtAcc(summary.openingAccuracy.w)} | B: {fmtAcc(summary.openingAccuracy.b)}
+                  <div style={{ textAlign: 'center', backgroundColor: '#262421', padding: '8px', borderRadius: '4px' }}>
+                    <div style={{ fontSize: '11px', color: '#9e9c99' }}>Opening</div>
+                    <div className="tabular-nums" style={{ fontSize: '13px', fontWeight: 700, marginTop: '2px' }}>
+                      {fmtAcc(summary.openingAccuracy.w)} / {fmtAcc(summary.openingAccuracy.b)}
                     </div>
                   </div>
-                  <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: '11px', color: '#64748b' }}>Middlegame</div>
-                    <div className="tabular-nums" style={{ fontSize: '14px', fontWeight: 800, marginTop: '2px' }}>
-                      W: {fmtAcc(summary.middlegameAccuracy.w)} | B: {fmtAcc(summary.middlegameAccuracy.b)}
+                  <div style={{ textAlign: 'center', backgroundColor: '#262421', padding: '8px', borderRadius: '4px' }}>
+                    <div style={{ fontSize: '11px', color: '#9e9c99' }}>Middlegame</div>
+                    <div className="tabular-nums" style={{ fontSize: '13px', fontWeight: 700, marginTop: '2px' }}>
+                      {fmtAcc(summary.middlegameAccuracy.w)} / {fmtAcc(summary.middlegameAccuracy.b)}
                     </div>
                   </div>
-                  <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: '11px', color: '#64748b' }}>Endgame</div>
-                    <div className="tabular-nums" style={{ fontSize: '14px', fontWeight: 800, marginTop: '2px' }}>
-                      W: {fmtAcc(summary.endgameAccuracy.w)} | B: {fmtAcc(summary.endgameAccuracy.b)}
+                  <div style={{ textAlign: 'center', backgroundColor: '#262421', padding: '8px', borderRadius: '4px' }}>
+                    <div style={{ fontSize: '11px', color: '#9e9c99' }}>Endgame</div>
+                    <div className="tabular-nums" style={{ fontSize: '13px', fontWeight: 700, marginTop: '2px' }}>
+                      {fmtAcc(summary.endgameAccuracy.w)} / {fmtAcc(summary.endgameAccuracy.b)}
                     </div>
                   </div>
                 </div>
@@ -306,29 +317,29 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
             })()}
           </div>
 
-          {/* Critical Moments Carousel */}
+          {/* Critical Moments */}
           {summary.criticalMoments.length > 0 && (
             <div
               style={{
-                backgroundColor: '#1e293b',
-                borderRadius: '8px',
-                padding: '14px',
-                border: '1px solid rgba(255, 255, 255, 0.06)',
+                backgroundColor: '#21201d',
+                borderRadius: '6px',
+                padding: '12px',
+                border: '1px solid #363431',
               }}
             >
               <div
                 style={{
-                  fontSize: '13px',
+                  fontSize: '12px',
                   fontWeight: 700,
-                  color: '#ef4444',
+                  color: '#fa412d',
                   marginBottom: '10px',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
                 }}
               >
-                <AlertTriangle size={16} aria-hidden="true" />
-                Critical Moments ({summary.criticalMoments.length})
+                <AlertTriangle size={15} aria-hidden="true" />
+                Key Moments ({summary.criticalMoments.length})
               </div>
 
               <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
@@ -347,32 +358,31 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
                         onClose();
                       }}
                       style={{
-                        padding: '8px 12px',
-                        backgroundColor: '#0f172a',
+                        padding: '8px 10px',
+                        backgroundColor: '#302e2b',
                         border: `1px solid ${meta.color}`,
                         borderRadius: '6px',
                         cursor: 'pointer',
                         textAlign: 'left',
-                        minWidth: '130px',
+                        minWidth: '120px',
                         display: 'flex',
                         flexDirection: 'column',
                         gap: '2px',
-                        transition: 'background-color 0.15s ease, transform 0.1s ease',
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span className="tabular-nums" style={{ fontSize: '11px', color: '#94a3b8' }}>
-                          Move {a.moveNumber}{a.color === 'w' ? '' : '…'}
+                        <span className="tabular-nums" style={{ fontSize: '11px', color: '#9e9c99' }}>
+                          {a.moveNumber}{a.color === 'w' ? '.' : '…'}
                         </span>
                         <span style={{ fontSize: '12px', fontWeight: 800, color: meta.color }} aria-hidden="true">
                           {meta.symbol}
                         </span>
                       </div>
-                      <div style={{ fontSize: '13px', fontWeight: 700, color: '#f8fafc' }}>
+                      <div style={{ fontSize: '13px', fontWeight: 700, color: '#ffffff' }}>
                         {a.san}
                       </div>
-                      <div className="tabular-nums" style={{ fontSize: '10px', color: '#ef4444' }}>
-                        Loss: -{a.winProbabilityLoss}%
+                      <div className="tabular-nums" style={{ fontSize: '10px', color: '#fa412d' }}>
+                        -{a.winProbabilityLoss}% win
                       </div>
                     </button>
                   );
@@ -388,62 +398,36 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
             display: 'flex',
             justifyContent: 'flex-end',
             gap: '10px',
-            padding: '14px 20px',
-            borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-            backgroundColor: '#090c13',
+            padding: '12px 18px',
+            borderTop: '1px solid #1b1a17',
+            backgroundColor: '#21201d',
           }}
         >
           <button
             type="button"
+            className="chesscom-btn-dark"
             onClick={onOpenExport}
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
               padding: '8px 14px',
-              backgroundColor: '#151923',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              borderRadius: '6px',
-              color: '#f8fafc',
               fontSize: '13px',
-              fontWeight: 600,
-              cursor: 'pointer',
-              boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3)',
-              transition: 'background-color 0.15s ease',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = '#1c2230';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = '#151923';
             }}
           >
-            <Download size={16} aria-hidden="true" />
-            Export Analysis
+            <Download size={15} aria-hidden="true" />
+            Export PGN
           </button>
           <button
             type="button"
+            className="chesscom-btn-green"
             onClick={onClose}
             style={{
               padding: '8px 18px',
-              backgroundColor: '#2563eb',
-              border: '1px solid #3b82f6',
-              borderRadius: '6px',
-              color: '#ffffff',
               fontSize: '13px',
-              fontWeight: 600,
-              cursor: 'pointer',
-              boxShadow: '0 1px 3px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2)',
-              transition: 'background-color 0.15s ease',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = '#3b82f6';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = '#2563eb';
             }}
           >
-            Close Review
+            Done
           </button>
         </div>
       </div>

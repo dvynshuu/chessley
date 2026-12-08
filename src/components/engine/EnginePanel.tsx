@@ -1,35 +1,132 @@
-import React from 'react';
-import { Cpu, Award } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { Cpu } from 'lucide-react';
 import { EngineAnalysisResult, EngineInfo, EngineMode } from '../../engine/stockfish/EngineTypes';
-import { MoveAnalysis } from '../../chess/types';
+import { MoveAnalysis, PieceColor } from '../../chess/types';
 import { CLASSIFICATION_META } from '../../chess/Classification';
-import { formatScore } from '../../chess/EvaluationUtils';
+import {
+  formatScore,
+  formatUciPvToSan,
+  normalizeToWhitePerspective,
+} from '../../chess/EvaluationUtils';
 
 interface EnginePanelProps {
+  currentFen: string;
   interactiveResult: EngineAnalysisResult | null;
   interactiveInfo: EngineInfo | null;
+  interactiveMultiPvLines: EngineInfo[];
   isEvaluating: boolean;
+  isMultiThreaded?: boolean;
   currentMoveAnalysis?: MoveAnalysis | null;
   nextMoveAnalysis?: MoveAnalysis | null;
   engineMode: EngineMode;
+  multiPvCount: number;
   onSetEngineMode: (mode: EngineMode) => void;
+  onSetMultiPv: (count: number) => void;
+  onPlayUciMove?: (uci: string) => void;
 }
 
 export const EnginePanel: React.FC<EnginePanelProps> = ({
+  currentFen,
   interactiveResult,
   interactiveInfo,
+  interactiveMultiPvLines,
   isEvaluating,
+  isMultiThreaded = false,
   currentMoveAnalysis,
   nextMoveAnalysis,
   engineMode,
+  multiPvCount,
   onSetEngineMode,
+  onSetMultiPv,
+  onPlayUciMove,
 }) => {
-  const depth = interactiveInfo?.depth || interactiveResult?.depth || nextMoveAnalysis?.depth || currentMoveAnalysis?.depth || 0;
-  const nodes = interactiveInfo?.nodes || interactiveResult?.nodes || nextMoveAnalysis?.nodes || currentMoveAnalysis?.nodes || 0;
+  const sideToMove: PieceColor = currentFen.split(' ')[1] === 'b' ? 'b' : 'w';
+
+  const depth =
+    interactiveInfo?.depth ||
+    interactiveResult?.depth ||
+    nextMoveAnalysis?.depth ||
+    currentMoveAnalysis?.depth ||
+    0;
+
+  const nodes =
+    interactiveInfo?.nodes ||
+    interactiveResult?.nodes ||
+    nextMoveAnalysis?.nodes ||
+    currentMoveAnalysis?.nodes ||
+    0;
+
   const nps = interactiveInfo?.nps || interactiveResult?.nps || 0;
-  const pv = interactiveInfo?.pv || interactiveResult?.principalVariation || nextMoveAnalysis?.principalVariation || [];
-  const score = interactiveResult?.normalizedScore || currentMoveAnalysis?.playedScoreAfter || nextMoveAnalysis?.bestScoreBefore || { type: 'cp', value: 0 };
-  const bestMove = interactiveResult?.bestMove || nextMoveAnalysis?.bestMove || (pv.length > 0 ? pv[0] : null);
+
+  // Live White-normalized score from streaming interactive info or settled result
+  const liveScore = useMemo(() => {
+    if (interactiveInfo?.score) {
+      return normalizeToWhitePerspective(interactiveInfo.score, sideToMove);
+    }
+    if (interactiveResult?.normalizedScore) {
+      return interactiveResult.normalizedScore;
+    }
+    if (currentMoveAnalysis?.playedScoreAfter) {
+      return currentMoveAnalysis.playedScoreAfter;
+    }
+    if (nextMoveAnalysis?.bestScoreBefore) {
+      return nextMoveAnalysis.bestScoreBefore;
+    }
+    return { type: 'cp' as const, value: 0 };
+  }, [interactiveInfo, interactiveResult, currentMoveAnalysis, nextMoveAnalysis, sideToMove]);
+
+  // Build sorted MultiPV lines formatted to readable chess SAN
+  const formattedLines = useMemo(() => {
+    const rawLines: EngineInfo[] =
+      interactiveMultiPvLines.length > 0
+        ? interactiveMultiPvLines
+        : interactiveInfo
+        ? [interactiveInfo]
+        : interactiveResult?.multiPvLines?.length
+        ? interactiveResult.multiPvLines
+        : nextMoveAnalysis?.principalVariation?.length
+        ? [
+            {
+              depth: nextMoveAnalysis.depth,
+              multipv: 1,
+              score: nextMoveAnalysis.bestScoreBefore,
+              pv: nextMoveAnalysis.principalVariation,
+            },
+          ]
+        : [];
+
+    const isAlreadyWhiteNormalized =
+      interactiveMultiPvLines.length === 0 &&
+      !interactiveInfo &&
+      !interactiveResult?.multiPvLines?.length &&
+      Boolean(nextMoveAnalysis);
+
+    return rawLines.slice(0, multiPvCount).map((line) => {
+      const normalized = isAlreadyWhiteNormalized
+        ? line.score
+        : normalizeToWhitePerspective(line.score, sideToMove);
+      const sanMoves = formatUciPvToSan(currentFen, line.pv, 8);
+      return {
+        multipv: line.multipv,
+        score: normalized,
+        sanMoves,
+        firstUci: line.pv[0],
+      };
+    });
+  }, [
+    interactiveMultiPvLines,
+    interactiveInfo,
+    interactiveResult,
+    nextMoveAnalysis,
+    currentFen,
+    sideToMove,
+    multiPvCount,
+  ]);
+
+  const isWhiteAdvantage =
+    liveScore.type === 'mate'
+      ? liveScore.value > 0 || (liveScore.value === 0 && !Object.is(liveScore.value, -0))
+      : liveScore.value >= 0;
 
   const formatNodes = (val: number) => {
     if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}M`;
@@ -37,314 +134,352 @@ export const EnginePanel: React.FC<EnginePanelProps> = ({
     return `${val}`;
   };
 
+  const classificationMeta = currentMoveAnalysis
+    ? CLASSIFICATION_META[currentMoveAnalysis.classification]
+    : null;
+
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '14px',
-        backgroundColor: '#0f121a',
-        borderRadius: '8px',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
-        boxShadow: '0 2px 12px rgba(0, 0, 0, 0.4)',
-        padding: '16px',
-        fontFamily: "'Inter', sans-serif",
-      }}
-    >
-      {/* Header with Engine Mode Selector */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '8px',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Cpu size={16} color={engineMode === 'max' ? '#c8aa6e' : '#94a3b8'} aria-hidden="true" />
-          <span style={{ fontSize: '13px', fontWeight: 700, color: '#f8fafc', letterSpacing: '-0.2px' }}>
-            Stockfish 19 {engineMode === 'max' ? 'Max Level' : 'WASM'}
-          </span>
-          {engineMode === 'max' && (
-            <span
-              style={{
-                fontSize: '10px',
-                fontWeight: 800,
-                padding: '1px 5px',
-                borderRadius: '4px',
-                backgroundColor: 'rgba(200, 170, 110, 0.15)',
-                color: '#c8aa6e',
-                border: '1px solid rgba(200, 170, 110, 0.35)',
-              }}
-            >
-              LVL 20
-            </span>
-          )}
-          {isEvaluating && (
-            <span
-              aria-live="polite"
-              style={{
-                fontSize: '11px',
-                color: '#10b981',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px',
-              }}
-            >
-              <span
-                aria-hidden="true"
-                style={{
-                  width: '6px',
-                  height: '6px',
-                  borderRadius: '50%',
-                  backgroundColor: '#10b981',
-                  animation: 'pulse 1.2s infinite',
-                }}
-              />
-              Evaluating…
-            </span>
-          )}
-        </div>
-
-        {/* Preset Selector */}
-        <div style={{ display: 'flex', gap: '3px', backgroundColor: '#090c13', padding: '3px', borderRadius: '6px', border: '1px solid rgba(255, 255, 255, 0.06)' }}>
-          {(['fast', 'balanced', 'deep', 'max'] as EngineMode[]).map((mode) => {
-            const isActive = engineMode === mode;
-            return (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => onSetEngineMode(mode)}
-                style={{
-                  padding: '3px 8px',
-                  fontSize: '11px',
-                  fontWeight: isActive ? 700 : 500,
-                  border: 'none',
-                  borderRadius: '4px',
-                  backgroundColor: isActive
-                    ? mode === 'max'
-                      ? '#c8aa6e'
-                      : '#2563eb'
-                    : 'transparent',
-                  color: isActive
-                    ? mode === 'max'
-                      ? '#080a0f'
-                      : '#ffffff'
-                    : '#94a3b8',
-                  cursor: 'pointer',
-                  textTransform: 'capitalize',
-                  transition: 'background-color 0.1s ease, color 0.1s ease',
-                  boxShadow: isActive ? '0 1px 2px rgba(0, 0, 0, 0.3)' : 'none',
-                }}
-              >
-                {mode === 'max' ? '★ Max' : mode}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Main Stats Row */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(3, 1fr)',
-          gap: '10px',
-        }}
-      >
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      {/* Chess.com Coach Move Review Banner */}
+      {currentMoveAnalysis && classificationMeta && (
         <div
           style={{
-            backgroundColor: '#151923',
+            backgroundColor: '#302e2b',
             borderRadius: '6px',
+            borderLeft: `4px solid ${classificationMeta.color}`,
             padding: '10px 12px',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.04)',
-          }}
-        >
-          <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 600, marginBottom: '4px' }}>
-            Evaluation
-          </div>
-          <div
-            className="tabular-nums"
-            style={{
-              fontSize: '17px',
-              fontWeight: 800,
-              fontFamily: "'JetBrains Mono', monospace",
-              color: score.type === 'mate' ? '#38bdf8' : score.value >= 0 ? '#f8fafc' : '#94a3b8',
-            }}
-          >
-            {formatScore(score)}
-          </div>
-        </div>
-
-        <div
-          style={{
-            backgroundColor: '#151923',
-            borderRadius: '6px',
-            padding: '10px 12px',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.04)',
-          }}
-        >
-          <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 600, marginBottom: '4px' }}>
-            Depth
-          </div>
-          <div
-            className="tabular-nums"
-            style={{
-              fontSize: '17px',
-              fontWeight: 800,
-              fontFamily: "'JetBrains Mono', monospace",
-              color: depth >= 24 ? '#c8aa6e' : '#f8fafc',
-            }}
-          >
-            {depth > 0 ? depth : '—'}
-          </div>
-        </div>
-
-        <div
-          style={{
-            backgroundColor: '#151923',
-            borderRadius: '6px',
-            padding: '10px 12px',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.04)',
-          }}
-        >
-          <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 600, marginBottom: '4px' }}>
-            Nodes / NPS
-          </div>
-          <div
-            className="tabular-nums"
-            style={{
-              fontSize: '13px',
-              fontWeight: 700,
-              fontFamily: "'JetBrains Mono', monospace",
-              color: '#e2e8f0',
-              marginTop: '3px',
-            }}
-          >
-            {formatNodes(nodes)} {nps ? `(${formatNodes(nps)}/s)` : ''}
-          </div>
-        </div>
-      </div>
-
-      {/* Played Move Classification Card (if analyzed) */}
-      {currentMoveAnalysis && (
-        <div
-          style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            backgroundColor: CLASSIFICATION_META[currentMoveAnalysis.classification]?.bgColor || '#151923',
-            border: `1px solid ${CLASSIFICATION_META[currentMoveAnalysis.classification]?.color || 'rgba(255, 255, 255, 0.1)'}`,
-            borderRadius: '6px',
-            padding: '10px 14px',
-            boxShadow: '0 2px 6px rgba(0, 0, 0, 0.3)',
+            gap: '10px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Award size={18} color={CLASSIFICATION_META[currentMoveAnalysis.classification]?.color} aria-hidden="true" />
-            <div>
-              <span
-                style={{
-                  fontSize: '13px',
-                  fontWeight: 800,
-                  color: CLASSIFICATION_META[currentMoveAnalysis.classification]?.color,
-                }}
-              >
-                {CLASSIFICATION_META[currentMoveAnalysis.classification]?.name} ({currentMoveAnalysis.san})
-              </span>
-              <div className="tabular-nums" style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>
-                Accuracy: {currentMoveAnalysis.moveAccuracy}% | Loss: -{currentMoveAnalysis.winProbabilityLoss}%
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+            <div
+              aria-hidden="true"
+              style={{
+                width: '30px',
+                height: '30px',
+                borderRadius: '50%',
+                backgroundColor: classificationMeta.color,
+                color: '#ffffff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '12px',
+                fontWeight: 800,
+                flexShrink: 0,
+              }}
+            >
+              {classificationMeta.symbol}
+            </div>
+
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '13px', fontWeight: 700, color: '#ffffff' }}>
+                <span style={{ color: '#c3c2c0' }}>
+                  {currentMoveAnalysis.moveNumber}
+                  {currentMoveAnalysis.color === 'w' ? '.' : '…'} {currentMoveAnalysis.san}
+                </span>{' '}
+                is{' '}
+                <span style={{ color: classificationMeta.color }}>
+                  {classificationMeta.name}
+                </span>
+              </div>
+              <div className="tabular-nums" style={{ fontSize: '11px', color: '#9e9c99', marginTop: '2px' }}>
+                Accuracy {currentMoveAnalysis.moveAccuracy}%
+                {currentMoveAnalysis.bestMoveSan &&
+                  currentMoveAnalysis.bestMoveSan !== currentMoveAnalysis.san &&
+                  ` • Best was ${currentMoveAnalysis.bestMoveSan}`}
               </div>
             </div>
           </div>
 
           <div
+            className="tabular-nums"
             style={{
-              fontSize: '15px',
+              padding: '3px 7px',
+              borderRadius: '4px',
+              backgroundColor: isWhiteAdvantage ? '#ffffff' : '#1b1a17',
+              color: isWhiteAdvantage ? '#262421' : '#ffffff',
+              fontSize: '12px',
               fontWeight: 800,
-              color: CLASSIFICATION_META[currentMoveAnalysis.classification]?.color,
+              flexShrink: 0,
             }}
           >
-            {CLASSIFICATION_META[currentMoveAnalysis.classification]?.symbol}
+            {formatScore(liveScore)}
           </div>
         </div>
       )}
 
-      {/* Best Move & Principal Variation (PV) */}
+      {/* Engine Bar & MultiPV Lines Card */}
       <div
         style={{
-          backgroundColor: '#151923',
+          backgroundColor: '#21201d',
           borderRadius: '6px',
-          padding: '12px',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-          boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3)',
+          border: '1px solid #363431',
+          padding: '10px 12px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px',
         }}
       >
+        {/* Top Engine Metadata, MultiPV Count & Mode Switcher */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            marginBottom: '8px',
+            flexWrap: 'wrap',
+            gap: '6px',
           }}
         >
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#94a3b8' }}>
-            Recommended Best Line:
-          </span>
-          {bestMove && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <Cpu size={14} color="#81b64c" aria-hidden="true" />
+            <span style={{ fontSize: '12px', fontWeight: 700, color: '#ffffff' }}>
+              Stockfish 19
+            </span>
+            {isMultiThreaded && (
+              <span
+                title="Multi-threaded WebAssembly engine active"
+                style={{
+                  fontSize: '9px',
+                  fontWeight: 800,
+                  padding: '1px 4px',
+                  borderRadius: '3px',
+                  backgroundColor: 'rgba(129, 182, 76, 0.18)',
+                  color: '#96bc4b',
+                }}
+              >
+                MT
+              </span>
+            )}
             <span
               className="tabular-nums"
               style={{
-                fontSize: '12px',
-                fontWeight: 800,
-                color: '#10b981',
-                backgroundColor: 'rgba(16, 185, 129, 0.12)',
-                padding: '2px 8px',
-                borderRadius: '4px',
-                border: '1px solid rgba(16, 185, 129, 0.3)',
+                fontSize: '11px',
+                fontWeight: 700,
+                color: '#9e9c99',
                 fontFamily: "'JetBrains Mono', monospace",
               }}
             >
-              ★ {bestMove}
+              d={depth > 0 ? depth : '—'}
             </span>
-          )}
-        </div>
-
-        <div
-          style={{
-            fontSize: '12px',
-            fontFamily: "'JetBrains Mono', monospace",
-            color: '#cbd5e1',
-            lineHeight: 1.6,
-            wordBreak: 'break-word',
-          }}
-        >
-          {pv.length > 0 ? (
-            pv.slice(0, 12).map((moveUci, idx) => (
+            {nodes > 0 && (
               <span
-                key={`${moveUci}_${idx}`}
+                className="tabular-nums"
                 style={{
-                  display: 'inline-block',
-                  marginRight: '6px',
-                  marginBottom: '4px',
-                  padding: '2px 6px',
-                  borderRadius: '4px',
-                  backgroundColor: idx === 0 ? 'rgba(16, 185, 129, 0.15)' : '#1c2230',
-                  border: idx === 0 ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(255, 255, 255, 0.08)',
-                  color: idx === 0 ? '#34d399' : '#e2e8f0',
-                  fontWeight: idx === 0 ? 800 : 500,
+                  fontSize: '10px',
+                  color: '#797774',
+                  fontFamily: "'JetBrains Mono', monospace",
                 }}
               >
-                {moveUci}
+                {nps ? `${formatNodes(nps)}/s` : formatNodes(nodes)}
               </span>
-            ))
+            )}
+            {isEvaluating && (
+              <span
+                aria-live="polite"
+                style={{
+                  width: '6px',
+                  height: '6px',
+                  borderRadius: '50%',
+                  backgroundColor: '#81b64c',
+                  animation: 'pulse 1.1s infinite',
+                }}
+                title="Calculating deeper…"
+              />
+            )}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {/* MultiPV Lines Selector (1 | 2 | 3) */}
+            <div
+              title="Number of engine lines"
+              style={{
+                display: 'flex',
+                gap: '2px',
+                backgroundColor: '#181715',
+                padding: '2px',
+                borderRadius: '4px',
+              }}
+            >
+              {[1, 2, 3].map((count) => {
+                const active = multiPvCount === count;
+                return (
+                  <button
+                    key={count}
+                    type="button"
+                    aria-pressed={active}
+                    aria-label={`Show ${count} engine line${count > 1 ? 's' : ''}`}
+                    onClick={() => onSetMultiPv(count)}
+                    style={{
+                      padding: '2px 6px',
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      border: 'none',
+                      borderRadius: '3px',
+                      backgroundColor: active ? '#484541' : 'transparent',
+                      color: active ? '#ffffff' : '#797774',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {count}L
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Preset Switcher */}
+            <div
+              style={{
+                display: 'flex',
+                gap: '2px',
+                backgroundColor: '#181715',
+                padding: '2px',
+                borderRadius: '4px',
+              }}
+            >
+              {(['fast', 'balanced', 'deep', 'max'] as EngineMode[]).map((mode) => {
+                const isActive = engineMode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => onSetEngineMode(mode)}
+                    style={{
+                      padding: '2px 6px',
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      border: 'none',
+                      borderRadius: '3px',
+                      backgroundColor: isActive ? '#81b64c' : 'transparent',
+                      color: isActive ? '#ffffff' : '#9e9c99',
+                      cursor: 'pointer',
+                      textTransform: 'capitalize',
+                    }}
+                  >
+                    {mode}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* MultiPV Lines List */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+          {formattedLines.length > 0 ? (
+            formattedLines.map((line, idx) => {
+              const lineWhiteAdv =
+                line.score.type === 'mate'
+                  ? line.score.value > 0 ||
+                    (line.score.value === 0 && !Object.is(line.score.value, -0))
+                  : line.score.value >= 0;
+
+              return (
+                <div
+                  key={`mpv_${line.multipv}_${idx}`}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '8px',
+                    paddingTop: idx > 0 ? '4px' : 0,
+                    borderTop: idx > 0 ? '1px solid #2b2926' : 'none',
+                  }}
+                >
+                  <span
+                    className="tabular-nums"
+                    style={{
+                      padding: '2px 6px',
+                      borderRadius: '4px',
+                      backgroundColor: lineWhiteAdv ? '#ffffff' : '#3c3a37',
+                      color: lineWhiteAdv ? '#262421' : '#ffffff',
+                      fontSize: '11px',
+                      fontWeight: 800,
+                      fontFamily: "'JetBrains Mono', monospace",
+                      flexShrink: 0,
+                      minWidth: '46px',
+                      textAlign: 'center',
+                    }}
+                  >
+                    {formatScore(line.score)}
+                  </span>
+
+                  <div
+                    style={{
+                      fontSize: '12px',
+                      color: '#dad8d6',
+                      lineHeight: 1.45,
+                      flex: 1,
+                      minWidth: 0,
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '5px',
+                    }}
+                  >
+                    {line.sanMoves.map((mv, mIdx) => {
+                      const isClickable = mIdx === 0 && Boolean(onPlayUciMove);
+                      return isClickable ? (
+                        <button
+                          key={`${mv.uci}_${mIdx}`}
+                          type="button"
+                          onClick={() => onPlayUciMove?.(mv.uci)}
+                          title="Play this engine line on board"
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            padding: 0,
+                            margin: 0,
+                            font: 'inherit',
+                            color: idx === 0 ? '#96bc4b' : '#ffffff',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            textDecoration: 'underline',
+                            textDecorationColor: 'rgba(150, 188, 75, 0.4)',
+                            textUnderlineOffset: '2px',
+                          }}
+                        >
+                          {mv.moveLabel}
+                        </button>
+                      ) : (
+                        <span
+                          key={`${mv.uci}_${mIdx}`}
+                          style={{
+                            color: mIdx === 0 ? (idx === 0 ? '#96bc4b' : '#ffffff') : '#c3c2c0',
+                            fontWeight: mIdx === 0 ? 700 : 500,
+                          }}
+                        >
+                          {mv.moveLabel}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })
           ) : (
-            <span style={{ color: '#64748b', fontStyle: 'italic' }}>Calculating principal variation…</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span
+                className="tabular-nums"
+                style={{
+                  padding: '2px 6px',
+                  borderRadius: '4px',
+                  backgroundColor: isWhiteAdvantage ? '#ffffff' : '#3c3a37',
+                  color: isWhiteAdvantage ? '#262421' : '#ffffff',
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  fontFamily: "'JetBrains Mono', monospace",
+                  minWidth: '46px',
+                  textAlign: 'center',
+                }}
+              >
+                {formatScore(liveScore)}
+              </span>
+              <span style={{ fontSize: '12px', color: '#797774', fontStyle: 'italic' }}>
+                Calculating principal variations…
+              </span>
+            </div>
           )}
         </div>
       </div>

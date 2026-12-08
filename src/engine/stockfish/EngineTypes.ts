@@ -17,7 +17,7 @@ export const ENGINE_PRESETS: Record<EngineMode, EngineConfig> = {
   fast: {
     mode: 'fast',
     depth: 12,
-    timeLimitMs: 250,
+    timeLimitMs: 300,
     multiPv: 1,
     hash: 16,
     skillLevel: 20,
@@ -25,7 +25,7 @@ export const ENGINE_PRESETS: Record<EngineMode, EngineConfig> = {
   balanced: {
     mode: 'balanced',
     depth: 16,
-    timeLimitMs: 600,
+    timeLimitMs: 700,
     multiPv: 1,
     hash: 32,
     skillLevel: 20,
@@ -49,9 +49,9 @@ export const ENGINE_PRESETS: Record<EngineMode, EngineConfig> = {
   custom: {
     mode: 'custom',
     depth: 18,
-    timeLimitMs: 1000,
+    timeLimitMs: 1200,
     multiPv: 1,
-    hash: 32,
+    hash: 64,
     skillLevel: 20,
   },
 };
@@ -66,6 +66,7 @@ export interface EngineInfo {
   hashfull?: number;
   time?: number;
   pv: string[];
+  isBound?: boolean;
 }
 
 export interface EngineAnalysisResult {
@@ -76,6 +77,8 @@ export interface EngineAnalysisResult {
   score: EngineScore; // Raw score from engine (perspective of side to move)
   normalizedScore: EngineScore; // White's perspective
   depth: number;
+  requestedDepth?: number;
+  requestedMultiPv?: number;
   nodes?: number;
   nps?: number;
   timeMs?: number;

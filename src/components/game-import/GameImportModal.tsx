@@ -27,9 +27,7 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
+      if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
@@ -84,7 +82,7 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.75)',
+        backgroundColor: 'rgba(0, 0, 0, 0.7)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -95,17 +93,16 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
       <div
         style={{
           width: '100%',
-          maxWidth: '680px',
+          maxWidth: '660px',
           maxHeight: '90vh',
-          backgroundColor: '#0f121a',
-          borderRadius: '12px',
-          border: '1px solid rgba(255, 255, 255, 0.1)',
+          backgroundColor: '#262421',
+          borderRadius: '8px',
+          border: '1px solid #3c3a37',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
-          boxShadow: '0 24px 64px -8px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.08)',
-          fontFamily: "'Inter', sans-serif",
-          color: '#f8fafc',
+          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.75)',
+          color: '#ffffff',
         }}
       >
         {/* Header */}
@@ -114,12 +111,13 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: '16px 20px',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+            padding: '14px 18px',
+            backgroundColor: '#21201d',
+            borderBottom: '1px solid #1b1a17',
           }}
         >
-          <h2 id="import-modal-title" className="text-balance" style={{ fontSize: '17px', fontWeight: 800, margin: 0 }}>
-            Import Chess Game
+          <h2 id="import-modal-title" style={{ fontSize: '17px', fontWeight: 800, margin: 0 }}>
+            Load Game
           </h2>
           <button
             type="button"
@@ -128,36 +126,36 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
             style={{
               background: 'none',
               border: 'none',
-              color: '#94a3b8',
+              color: '#9e9c99',
               cursor: 'pointer',
               padding: '6px',
-              borderRadius: '6px',
+              borderRadius: '4px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
             }}
             onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = '#1c2230';
+              e.currentTarget.style.backgroundColor = '#363431';
               e.currentTarget.style.color = '#ffffff';
             }}
             onMouseLeave={(e) => {
               e.currentTarget.style.backgroundColor = 'transparent';
-              e.currentTarget.style.color = '#94a3b8';
+              e.currentTarget.style.color = '#9e9c99';
             }}
           >
             <X size={18} aria-hidden="true" />
           </button>
         </div>
 
-        {/* Tab Selector */}
+        {/* Tabs */}
         <div
           role="tablist"
           aria-label="Game import sources"
           style={{
             display: 'flex',
             overflowX: 'auto',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-            backgroundColor: '#090c13',
+            borderBottom: '1px solid #363431',
+            backgroundColor: '#21201d',
             scrollbarWidth: 'none',
           }}
         >
@@ -187,36 +185,35 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '6px',
-                  padding: '12px 14px',
+                  padding: '11px 14px',
                   whiteSpace: 'nowrap',
-                  backgroundColor: active ? '#0f121a' : 'transparent',
+                  backgroundColor: active ? '#262421' : 'transparent',
                   border: 'none',
-                  borderBottom: active ? '2px solid #c8aa6e' : '2px solid transparent',
-                  color: active ? '#ffffff' : '#94a3b8',
+                  borderBottom: active ? '3px solid #81b64c' : '3px solid transparent',
+                  color: active ? '#ffffff' : '#9e9c99',
                   fontSize: '13px',
-                  fontWeight: active ? 700 : 500,
+                  fontWeight: active ? 700 : 600,
                   cursor: 'pointer',
-                  transition: 'background-color 0.15s ease, color 0.15s ease',
                 }}
               >
-                <Icon size={15} color={active ? '#c8aa6e' : '#94a3b8'} aria-hidden="true" />
+                <Icon size={15} color={active ? '#81b64c' : '#9e9c99'} aria-hidden="true" />
                 <span>{t.label}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Tab Body */}
+        {/* Body */}
         <div
           role="tabpanel"
           id={`tabpanel-${tab}`}
           aria-labelledby={`tab-${tab}`}
           style={{
-            padding: '20px',
+            padding: '18px',
             overflowY: 'auto',
             display: 'flex',
             flexDirection: 'column',
-            gap: '16px',
+            gap: '14px',
           }}
         >
           {error && (
@@ -225,22 +222,21 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
               aria-live="polite"
               style={{
                 padding: '10px 14px',
-                backgroundColor: 'rgba(239, 68, 68, 0.15)',
-                border: '1px solid #ef4444',
+                backgroundColor: 'rgba(250, 65, 45, 0.16)',
+                border: '1px solid #fa412d',
                 borderRadius: '6px',
                 fontSize: '13px',
-                color: '#fca5a5',
+                color: '#ffb4aa',
               }}
             >
               {error}
             </div>
           )}
 
-          {/* FEATURED GAMES TAB */}
           {tab === 'featured' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <div style={{ fontSize: '13px', color: '#94a3b8' }}>
-                Select an immortal masterpiece for instant tactical analysis:
+              <div style={{ fontSize: '13px', color: '#c3c2c0' }}>
+                Select a classic masterpiece for instant Stockfish 19 Game Review:
               </div>
 
               {FEATURED_GAMES.map((fg) => (
@@ -253,43 +249,40 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    padding: '14px 16px',
-                    backgroundColor: '#151923',
-                    borderRadius: '8px',
-                    border: '1px solid rgba(255, 255, 255, 0.08)',
-                    boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3)',
+                    padding: '13px 15px',
+                    backgroundColor: '#302e2b',
+                    borderRadius: '6px',
+                    border: '1px solid #3c3a37',
                     cursor: 'pointer',
                     textAlign: 'left',
                     width: '100%',
-                    transition: 'border-color 0.15s ease, background-color 0.15s ease',
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = '#c8aa6e';
-                    e.currentTarget.style.backgroundColor = '#1c2230';
+                    e.currentTarget.style.borderColor = '#81b64c';
+                    e.currentTarget.style.backgroundColor = '#363431';
                   }}
                   onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.08)';
-                    e.currentTarget.style.backgroundColor = '#151923';
+                    e.currentTarget.style.borderColor = '#3c3a37';
+                    e.currentTarget.style.backgroundColor = '#302e2b';
                   }}
                 >
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: '14px', fontWeight: 700, color: '#f8fafc' }}>
+                    <div style={{ fontSize: '14px', fontWeight: 700, color: '#ffffff' }}>
                       {fg.title} ({fg.year})
                     </div>
-                    <div style={{ fontSize: '12px', color: '#c8aa6e', marginTop: '2px' }}>
+                    <div style={{ fontSize: '12px', fontWeight: 600, color: '#96bc4b', marginTop: '2px' }}>
                       {fg.white} vs {fg.black} • {fg.subtitle}
                     </div>
-                    <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '4px' }}>
+                    <div style={{ fontSize: '12px', color: '#c3c2c0', marginTop: '4px' }}>
                       {fg.description}
                     </div>
                   </div>
-                  <ArrowRight size={18} color="#94a3b8" aria-hidden="true" style={{ flexShrink: 0, marginLeft: '12px' }} />
+                  <ArrowRight size={18} color="#81b64c" aria-hidden="true" style={{ flexShrink: 0, marginLeft: '12px' }} />
                 </button>
               ))}
             </div>
           )}
 
-          {/* CHESS.COM USERNAME TAB */}
           {tab === 'username' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <label htmlFor="import-username" className="sr-only">
@@ -309,16 +302,16 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
                   style={{
                     flex: 1,
                     padding: '10px 14px',
-                    backgroundColor: '#151923',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    backgroundColor: '#363431',
+                    border: '1px solid #484541',
                     borderRadius: '6px',
                     color: '#ffffff',
                     fontSize: '13px',
-                    fontFamily: "'Inter', sans-serif",
                   }}
                 />
                 <button
                   type="button"
+                  className="chesscom-btn-green"
                   aria-label="Fetch games from Chess.com archives"
                   onClick={handleFetchUserGames}
                   disabled={isLoading}
@@ -327,15 +320,8 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
                     alignItems: 'center',
                     gap: '6px',
                     padding: '10px 18px',
-                    backgroundColor: '#2563eb',
-                    border: 'none',
-                    borderRadius: '6px',
-                    color: '#ffffff',
                     fontSize: '13px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
                     opacity: isLoading ? 0.7 : 1,
-                    transition: 'background-color 0.15s ease',
                   }}
                 >
                   {isLoading ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Search size={16} aria-hidden="true" />}
@@ -344,9 +330,9 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
               </div>
 
               {fetchedGames.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '350px', overflowY: 'auto' }}>
-                  <div style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 600 }}>
-                    Recent games from public archives:
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '340px', overflowY: 'auto' }}>
+                  <div style={{ fontSize: '12px', color: '#9e9c99', fontWeight: 600 }}>
+                    Recent games from Chess.com archives:
                   </div>
                   {fetchedGames.map((g) => (
                     <button
@@ -359,38 +345,44 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         padding: '10px 14px',
-                        backgroundColor: '#1e293b',
+                        backgroundColor: '#302e2b',
                         borderRadius: '6px',
-                        border: '1px solid rgba(255, 255, 255, 0.06)',
+                        border: '1px solid #3c3a37',
                         cursor: 'pointer',
                         textAlign: 'left',
                         width: '100%',
-                        transition: 'border-color 0.15s ease',
                       }}
-                      onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#10b981')}
-                      onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.06)')}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.borderColor = '#81b64c';
+                        e.currentTarget.style.backgroundColor = '#363431';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.borderColor = '#3c3a37';
+                        e.currentTarget.style.backgroundColor = '#302e2b';
+                      }}
                     >
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: '13px', fontWeight: 700, color: '#f8fafc' }}>
+                        <div style={{ fontSize: '13px', fontWeight: 700, color: '#ffffff' }}>
                           {g.white.username} ({g.white.rating}) vs {g.black.username} ({g.black.rating})
                         </div>
-                        <div className="tabular-nums" style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>
-                          {g.date} • {g.timeControl} • {g.white.result === 'win' ? '1-0' : g.black.result === 'win' ? '0-1' : '1/2-1/2'}
+                        <div className="tabular-nums" style={{ fontSize: '11px', color: '#9e9c99', marginTop: '2px' }}>
+                          {g.date} • {g.timeControl} •{' '}
+                          {g.white.result === 'win' ? '1-0' : g.black.result === 'win' ? '0-1' : '1/2-1/2'}
                         </div>
                       </div>
                       <span
                         style={{
                           padding: '4px 10px',
-                          backgroundColor: '#2563eb',
+                          backgroundColor: '#81b64c',
                           borderRadius: '4px',
                           color: '#ffffff',
                           fontSize: '11px',
-                          fontWeight: 600,
+                          fontWeight: 700,
                           flexShrink: 0,
                           marginLeft: '12px',
                         }}
                       >
-                        Analyze
+                        Review
                       </span>
                     </button>
                   ))}
@@ -399,7 +391,6 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
             </div>
           )}
 
-          {/* PASTE PGN TAB */}
           {tab === 'pgn' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <label htmlFor="import-pgn" className="sr-only">
@@ -412,13 +403,13 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
                 spellCheck={false}
                 value={pgnInput}
                 onChange={(e) => setPgnInput(e.target.value)}
-                placeholder="Paste your PGN here (e.g. 1. e4 e5 2. Nf3 Nc6 3. Bb5…)…"
+                placeholder="Paste your PGN or FEN here (e.g. 1. e4 e5 2. Nf3 Nc6 3. Bb5…)…"
                 rows={8}
                 style={{
                   width: '100%',
                   padding: '12px',
-                  backgroundColor: '#1e293b',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                  backgroundColor: '#363431',
+                  border: '1px solid #484541',
                   borderRadius: '6px',
                   color: '#ffffff',
                   fontSize: '12px',
@@ -428,18 +419,12 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
               />
               <button
                 type="button"
+                className="chesscom-btn-green"
                 onClick={handleLoadPgnSubmit}
                 style={{
-                  padding: '10px 18px',
-                  backgroundColor: '#2563eb',
-                  border: 'none',
-                  borderRadius: '6px',
-                  color: '#ffffff',
+                  padding: '10px 20px',
                   fontSize: '13px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
                   alignSelf: 'flex-end',
-                  transition: 'background-color 0.15s ease',
                 }}
               >
                 Load Game
@@ -447,13 +432,12 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
             </div>
           )}
 
-          {/* CHESS.COM URL TAB */}
           {tab === 'url' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <label htmlFor="import-url" className="sr-only">
                 Chess.com Game URL
               </label>
-              <div style={{ fontSize: '13px', color: '#94a3b8' }}>
+              <div style={{ fontSize: '13px', color: '#c3c2c0' }}>
                 Enter a Chess.com live or daily game URL:
               </div>
               <input
@@ -468,16 +452,15 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
                 style={{
                   width: '100%',
                   padding: '10px 14px',
-                  backgroundColor: '#1e293b',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                  backgroundColor: '#363431',
+                  border: '1px solid #484541',
                   borderRadius: '6px',
                   color: '#ffffff',
                   fontSize: '13px',
-                  fontFamily: "'Inter', sans-serif",
                 }}
               />
-              <div style={{ fontSize: '12px', color: '#64748b' }}>
-                Note: Chess.com public API provides games via monthly player archives. If you know either player’s username, enter it in the Username tab for instant 1-click loading.
+              <div style={{ fontSize: '12px', color: '#9e9c99' }}>
+                Chess.com public API provides games via monthly player archives. If you know either player’s username, use the Chess.com tab for instant 1-click loading.
               </div>
             </div>
           )}

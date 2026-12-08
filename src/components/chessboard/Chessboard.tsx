@@ -12,7 +12,7 @@ interface ChessboardProps {
   orientation: PieceColor;
   theme: BoardTheme;
   lastMove?: { from: string; to: string } | null;
-  bestMove?: string | null; // e.g. "e2e4"
+  bestMove?: string | null;
   playedClassification?: MoveClassification | null;
   showArrows?: boolean;
   soundEnabled?: boolean;
@@ -22,31 +22,31 @@ interface ChessboardProps {
   onSwipeRight?: () => void;
 }
 
-const THEME_COLORS: Record<BoardTheme, { light: string; dark: string; border: string }> = {
+const THEME_COLORS: Record<BoardTheme, { light: string; dark: string }> = {
+  // Chess.com Classic Green
   tournament: {
-    light: '#ececd3',
-    dark: '#739552',
-    border: '#4e6d33',
+    light: '#eeeed2',
+    dark: '#769656',
   },
+  // Chess.com Slate / Ice
   dark: {
-    light: '#334155',
-    dark: '#1e293b',
-    border: '#0f172a',
+    light: '#dee3e6',
+    dark: '#8ca2ad',
   },
+  // Chess.com Walnut
   glass: {
-    light: '#3b4c68',
-    dark: '#111927',
-    border: '#080d17',
+    light: '#d8c3a5',
+    dark: '#8c6239',
   },
+  // Chess.com Wood / Brown
   wood: {
     light: '#f0d9b5',
     dark: '#b58863',
-    border: '#8b5a2b',
   },
+  // Chess.com Tournament Blue
   midnight: {
-    light: '#272d42',
-    dark: '#121624',
-    border: '#c8aa6e',
+    light: '#eae9d2',
+    dark: '#4b7399',
   },
 };
 
@@ -87,7 +87,6 @@ export const Chessboard: React.FC<ChessboardProps> = ({
     const dt = Date.now() - touchStartRef.current.time;
     touchStartRef.current = null;
 
-    // Minimum distance 40px and predominantly horizontal (abs(dx) > abs(dy) * 1.3) within 500ms
     if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3 && dt < 500) {
       if (dx < 0) {
         onSwipeLeft?.();
@@ -97,7 +96,6 @@ export const Chessboard: React.FC<ChessboardProps> = ({
     }
   };
 
-  // Parse FEN piece layout
   const { boardLayout, sideToMove, inCheck, checkKingSquare } = useMemo(() => {
     try {
       const chess = new Chess(fen);
@@ -130,7 +128,6 @@ export const Chessboard: React.FC<ChessboardProps> = ({
     }
   }, [fen]);
 
-  // Compute legal moves from selected square
   const legalDestinations = useMemo(() => {
     if (!selectedSquare) return new Set<string>();
     try {
@@ -142,47 +139,19 @@ export const Chessboard: React.FC<ChessboardProps> = ({
     }
   }, [fen, selectedSquare]);
 
-  // Reset selected square and pending promotion when FEN changes
   useEffect(() => {
     setSelectedSquare(null);
     setPromotionPending(null);
   }, [fen]);
 
-  const handleSquareClick = (square: string) => {
-    if (promotionPending) return;
-
-    if (selectedSquare) {
-      if (selectedSquare === square) {
-        setSelectedSquare(null);
-        return;
-      }
-
-      if (legalDestinations.has(square)) {
-        // Check for pawn promotion
-        const fromPiece = getPieceAt(selectedSquare);
-        const isPromotion =
-          fromPiece?.type === 'p' &&
-          ((fromPiece.color === 'w' && square[1] === '8') || (fromPiece.color === 'b' && square[1] === '1'));
-
-        if (isPromotion && fromPiece) {
-          setPromotionPending({ from: selectedSquare, to: square, color: fromPiece.color });
-          return;
-        }
-
-        // Execute standard move
-        executeMove(selectedSquare, square);
-        setSelectedSquare(null);
-        return;
-      }
+  const getPieceAt = (sq: string) => {
+    if (sq.length < 2) return null;
+    const col = sq.charCodeAt(0) - 'a'.charCodeAt(0);
+    const row = 8 - parseInt(sq[1], 10);
+    if (boardLayout[row] && boardLayout[row][col]) {
+      return boardLayout[row][col];
     }
-
-    // Select piece
-    const piece = getPieceAt(square);
-    if (piece && piece.color === sideToMove) {
-      setSelectedSquare(square);
-    } else {
-      setSelectedSquare(null);
-    }
+    return null;
   };
 
   const executeMove = (from: string, to: string, promotion = 'q') => {
@@ -197,53 +166,72 @@ export const Chessboard: React.FC<ChessboardProps> = ({
     onMove?.(from, to, promotion);
   };
 
-  const getPieceAt = (sq: string) => {
-    if (sq.length < 2) return null;
-    const col = sq.charCodeAt(0) - 'a'.charCodeAt(0);
-    const row = 8 - parseInt(sq[1], 10);
-    if (boardLayout[row] && boardLayout[row][col]) {
-      return boardLayout[row][col];
+  const handleSquareClick = (square: string) => {
+    if (promotionPending) return;
+
+    if (selectedSquare) {
+      if (selectedSquare === square) {
+        setSelectedSquare(null);
+        return;
+      }
+
+      if (legalDestinations.has(square)) {
+        const fromPiece = getPieceAt(selectedSquare);
+        const isPromotion =
+          fromPiece?.type === 'p' &&
+          ((fromPiece.color === 'w' && square[1] === '8') || (fromPiece.color === 'b' && square[1] === '1'));
+
+        if (isPromotion && fromPiece) {
+          setPromotionPending({ from: selectedSquare, to: square, color: fromPiece.color });
+          return;
+        }
+
+        executeMove(selectedSquare, square);
+        setSelectedSquare(null);
+        return;
+      }
     }
-    return null;
+
+    const piece = getPieceAt(square);
+    if (piece && piece.color === sideToMove) {
+      setSelectedSquare(square);
+    } else {
+      setSelectedSquare(null);
+    }
   };
 
-  // Prepare arrows
   const arrows = useMemo(() => {
     if (!showArrows) return [];
     const list: Array<{ from: string; to: string; color: string; opacity?: number; width?: number }> = [];
 
-    // Engine best move (emerald glow)
-    // Only draw recommendation arrow if it corresponds to a valid piece for the current side to move
+    // Chess.com best move arrow (#96bc4b)
     if (bestMove && bestMove.length >= 4) {
       const from = bestMove.substring(0, 2);
       const to = bestMove.substring(2, 4);
       const piece = getPieceAt(from);
       if (piece && piece.color === sideToMove) {
-        list.push({ from, to, color: '#10b981', opacity: 0.9, width: 3.2 });
+        list.push({ from, to, color: '#96bc4b', opacity: 0.9, width: 3.4 });
       }
     }
 
-    // If played move was a blunder or mistake, show red/orange arrow
+    // Blunder / mistake / miss arrow
     if (
       lastMove &&
       (playedClassification === 'blunder' ||
         playedClassification === 'mistake' ||
         playedClassification === 'missed_win')
     ) {
-      const color = playedClassification === 'blunder' ? '#ef4444' : '#f97316';
-      // Only show played move arrow if different from best move
+      const color = playedClassification === 'blunder' ? '#fa412d' : '#ffa459';
       if (!bestMove || lastMove.from !== bestMove.slice(0, 2) || lastMove.to !== bestMove.slice(2, 4)) {
-        list.push({ from: lastMove.from, to: lastMove.to, color, opacity: 0.75, width: 2.8 });
+        list.push({ from: lastMove.from, to: lastMove.to, color, opacity: 0.8, width: 3.0 });
       }
     }
 
     return list;
   }, [showArrows, bestMove, lastMove, playedClassification, sideToMove, boardLayout]);
 
-  // Files and ranks order based on orientation
   const files = orientation === 'w' ? ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] : ['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a'];
   const ranks = orientation === 'w' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
-
   const currentTheme = THEME_COLORS[theme];
 
   return (
@@ -254,14 +242,11 @@ export const Chessboard: React.FC<ChessboardProps> = ({
       style={{
         position: 'relative',
         width: '100%',
-        maxWidth: '640px',
         aspectRatio: '1 / 1',
-        borderRadius: '12px',
+        borderRadius: '4px',
         overflow: 'hidden',
-        boxShadow:
-          '0 20px 48px -8px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.12)',
+        boxShadow: '0 8px 28px rgba(0, 0, 0, 0.45)',
         userSelect: 'none',
-        border: `4px solid ${currentTheme.border}`,
       }}
     >
       <div
@@ -286,9 +271,7 @@ export const Chessboard: React.FC<ChessboardProps> = ({
             const isCheckSquare = inCheck && checkKingSquare === square;
             const hasBadge = isLastMoveTo && playedClassification;
 
-            // Background square color
             const bg = isLight ? currentTheme.light : currentTheme.dark;
-
             const isInteractiveSquare = (piece && piece.color === sideToMove) || isDestination;
             const squareLabel = piece
               ? `${square} ${piece.color === 'w' ? 'white' : 'black'} ${piece.type}`
@@ -316,38 +299,24 @@ export const Chessboard: React.FC<ChessboardProps> = ({
                   alignItems: 'center',
                   justifyContent: 'center',
                   cursor: isInteractiveSquare ? 'pointer' : 'default',
-                  transition: 'background-color 0.15s ease',
                   overflow: 'hidden',
                 }}
               >
-                {/* Architectural Last Move Indicator */}
-                {(isLastMoveFrom || isLastMoveTo) && (
+                {/* Classic Chess.com Yellow Last Move / Selected Highlight */}
+                {(isLastMoveFrom || isLastMoveTo || isSelected) && (
                   <div
                     style={{
                       position: 'absolute',
                       inset: 0,
-                      backgroundColor: isLight ? 'rgba(200, 170, 110, 0.28)' : 'rgba(180, 150, 90, 0.38)',
-                      boxShadow: 'inset 0 0 0 1px rgba(200, 170, 110, 0.45)',
+                      backgroundColor: isSelected
+                        ? 'rgba(255, 255, 51, 0.56)'
+                        : 'rgba(255, 255, 51, 0.44)',
                       pointerEvents: 'none',
                     }}
                   />
                 )}
 
-                {/* Selected Square Precision Frame */}
-                {isSelected && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      inset: '2px',
-                      borderRadius: '3px',
-                      border: '2px solid #c8aa6e',
-                      backgroundColor: 'rgba(200, 170, 110, 0.2)',
-                      pointerEvents: 'none',
-                    }}
-                  />
-                )}
-
-                {/* Coordinates */}
+                {/* Coordinates (Chess.com bold sans-serif inside edge squares) */}
                 {fileIdx === 0 && (
                   <span
                     style={{
@@ -355,11 +324,10 @@ export const Chessboard: React.FC<ChessboardProps> = ({
                       top: '3px',
                       left: '4px',
                       fontSize: '11px',
-                      fontWeight: 800,
+                      fontWeight: 700,
+                      lineHeight: 1,
                       color: isLight ? currentTheme.dark : currentTheme.light,
-                      opacity: 0.85,
                       pointerEvents: 'none',
-                      fontFamily: "'JetBrains Mono', monospace",
                     }}
                   >
                     {rank}
@@ -369,44 +337,43 @@ export const Chessboard: React.FC<ChessboardProps> = ({
                   <span
                     style={{
                       position: 'absolute',
-                      bottom: '2px',
+                      bottom: '3px',
                       right: '4px',
                       fontSize: '11px',
-                      fontWeight: 800,
+                      fontWeight: 700,
+                      lineHeight: 1,
                       color: isLight ? currentTheme.dark : currentTheme.light,
-                      opacity: 0.85,
                       pointerEvents: 'none',
-                      fontFamily: "'JetBrains Mono', monospace",
                     }}
                   >
                     {file}
                   </span>
                 )}
 
-                {/* Check warning square */}
+                {/* Check Radial Highlight */}
                 {isCheckSquare && (
                   <div
                     style={{
                       position: 'absolute',
                       inset: 0,
-                      backgroundColor: 'rgba(239, 68, 68, 0.45)',
-                      boxShadow: 'inset 0 0 0 2px #ef4444',
+                      background:
+                        'radial-gradient(circle, rgba(250, 65, 45, 0.85) 0%, rgba(220, 38, 38, 0.45) 48%, transparent 78%)',
                       animation: 'checkPulse 1.5s infinite ease-in-out',
                       pointerEvents: 'none',
                     }}
                   />
                 )}
 
-                {/* Legal destination indicator */}
+                {/* Chess.com Translucent Legal Move Dot / Ring */}
                 {isDestination && !piece && (
                   <div
                     style={{
-                      width: '26%',
-                      height: '26%',
+                      width: '28%',
+                      height: '28%',
                       borderRadius: '50%',
-                      backgroundColor: 'rgba(200, 170, 110, 0.75)',
-                      boxShadow: '0 1px 2px rgba(0, 0, 0, 0.6)',
+                      backgroundColor: 'rgba(0, 0, 0, 0.16)',
                       pointerEvents: 'none',
+                      zIndex: 4,
                     }}
                   />
                 )}
@@ -414,16 +381,16 @@ export const Chessboard: React.FC<ChessboardProps> = ({
                   <div
                     style={{
                       position: 'absolute',
-                      inset: '3px',
+                      inset: '4px',
                       borderRadius: '50%',
-                      border: '3px solid rgba(239, 68, 68, 0.85)',
-                      boxShadow: '0 1px 3px rgba(0, 0, 0, 0.6)',
+                      border: '4px solid rgba(0, 0, 0, 0.18)',
                       pointerEvents: 'none',
+                      zIndex: 4,
                     }}
                   />
                 )}
 
-                {/* Piece SVG */}
+                {/* Piece */}
                 {piece && (
                   <PieceSvg
                     piece={piece.type}
@@ -432,7 +399,7 @@ export const Chessboard: React.FC<ChessboardProps> = ({
                   />
                 )}
 
-                {/* Classification badge on played move destination */}
+                {/* Chess.com Move Classification Badge */}
                 {hasBadge && <SquareBadge classification={playedClassification} />}
               </div>
             );
@@ -440,16 +407,16 @@ export const Chessboard: React.FC<ChessboardProps> = ({
         )}
       </div>
 
-      {/* SVG Arrows Layer */}
+      {/* SVG Arrows */}
       <BoardArrows arrows={arrows} orientation={orientation} />
 
-      {/* Promotion Choice Modal */}
+      {/* Promotion Modal */}
       {promotionPending && (
         <div
           style={{
             position: 'absolute',
             inset: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.75)',
+            backgroundColor: 'rgba(0, 0, 0, 0.65)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -458,17 +425,18 @@ export const Chessboard: React.FC<ChessboardProps> = ({
         >
           <div
             style={{
-              backgroundColor: '#0f121a',
-              borderRadius: '12px',
-              padding: '16px',
+              backgroundColor: '#262421',
+              borderRadius: '8px',
+              padding: '12px',
               display: 'flex',
-              gap: '12px',
-              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.12)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
+              gap: '10px',
+              boxShadow: '0 16px 40px rgba(0, 0, 0, 0.75)',
+              border: '1px solid #3c3a37',
             }}
           >
             {['q', 'r', 'b', 'n'].map((promoPiece) => {
-              const pieceName = promoPiece === 'q' ? 'Queen' : promoPiece === 'r' ? 'Rook' : promoPiece === 'b' ? 'Bishop' : 'Knight';
+              const pieceName =
+                promoPiece === 'q' ? 'Queen' : promoPiece === 'r' ? 'Rook' : promoPiece === 'b' ? 'Bishop' : 'Knight';
               return (
                 <button
                   key={promoPiece}
@@ -479,28 +447,24 @@ export const Chessboard: React.FC<ChessboardProps> = ({
                     setPromotionPending(null);
                   }}
                   style={{
-                    width: '60px',
-                    height: '60px',
-                    backgroundColor: '#1c2230',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
-                    borderRadius: '8px',
+                    width: '56px',
+                    height: '56px',
+                    backgroundColor: '#363431',
+                    border: '1px solid #484541',
+                    borderRadius: '6px',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     cursor: 'pointer',
-                    boxShadow: '0 2px 6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
-                    transition: 'background-color 0.15s ease, transform 0.1s ease',
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = '#252b3d';
-                    e.currentTarget.style.transform = 'translateY(-1px)';
+                    e.currentTarget.style.backgroundColor = '#484541';
                   }}
                   onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = '#1c2230';
-                    e.currentTarget.style.transform = 'none';
+                    e.currentTarget.style.backgroundColor = '#363431';
                   }}
                 >
-                  <div style={{ width: '44px', height: '44px' }}>
+                  <div style={{ width: '42px', height: '42px' }}>
                     <PieceSvg piece={promoPiece} color={promotionPending.color} />
                   </div>
                 </button>

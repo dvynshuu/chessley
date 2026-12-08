@@ -8,27 +8,34 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
+const BOARD_THEME_OPTIONS: Array<{ id: BoardTheme; label: string; light: string; dark: string }> = [
+  { id: 'tournament', label: 'Green', light: '#eeeed2', dark: '#769656' },
+  { id: 'wood', label: 'Brown', light: '#f0d9b5', dark: '#b58863' },
+  { id: 'midnight', label: 'Blue', light: '#eae9d2', dark: '#4b7399' },
+  { id: 'dark', label: 'Slate', light: '#dee3e6', dark: '#8ca2ad' },
+  { id: 'glass', label: 'Walnut', light: '#d8c3a5', dark: '#8c6239' },
+];
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
   const {
     boardTheme,
     engineMode,
     depth,
+    multiPv,
     showArrows,
     soundEnabled,
     setBoardTheme,
     setEngineMode,
     setDepth,
+    setMultiPv,
     setShowArrows,
     setSoundEnabled,
   } = useSettingsStore();
 
-  // Escape to close
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
+      if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
@@ -44,7 +51,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.75)',
+        backgroundColor: 'rgba(0, 0, 0, 0.7)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -58,31 +65,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
         aria-labelledby="settings-modal-title"
         style={{
           width: '100%',
-          maxWidth: '520px',
+          maxWidth: '500px',
           maxHeight: '90vh',
-          backgroundColor: '#0f121a',
-          borderRadius: '12px',
-          border: '1px solid rgba(255, 255, 255, 0.1)',
+          backgroundColor: '#262421',
+          borderRadius: '8px',
+          border: '1px solid #3c3a37',
           display: 'flex',
           flexDirection: 'column',
-          boxShadow: '0 24px 64px -8px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.08)',
-          fontFamily: "'Inter', sans-serif",
-          color: '#f8fafc',
+          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.75)',
+          color: '#ffffff',
           overflowY: 'auto',
         }}
       >
-        {/* Header */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: '16px 20px',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+            padding: '14px 18px',
+            backgroundColor: '#21201d',
+            borderBottom: '1px solid #1b1a17',
           }}
         >
-          <h2 id="settings-modal-title" className="text-balance" style={{ fontSize: '17px', fontWeight: 800, margin: 0 }}>
-            Settings &amp; Engine
+          <h2 id="settings-modal-title" style={{ fontSize: '17px', fontWeight: 800, margin: 0 }}>
+            Settings
           </h2>
           <button
             type="button"
@@ -91,78 +97,76 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             style={{
               background: 'none',
               border: 'none',
-              color: '#94a3b8',
+              color: '#9e9c99',
               cursor: 'pointer',
               padding: '6px',
-              borderRadius: '6px',
+              borderRadius: '4px',
               display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transition: 'color 150ms ease, background-color 150ms ease',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = '#1c2230';
-              e.currentTarget.style.color = '#ffffff';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = 'transparent';
-              e.currentTarget.style.color = '#94a3b8';
             }}
           >
             <X size={18} aria-hidden="true" />
           </button>
         </div>
 
-        {/* Body */}
-        <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {/* Board Theme */}
+        <div style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          {/* Board Theme Swatches */}
           <div>
             <div
               style={{
                 fontSize: '12px',
                 fontWeight: 700,
-                color: '#94a3b8',
+                color: '#c3c2c0',
                 marginBottom: '10px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
               }}
             >
-              <Palette size={15} color="#c8aa6e" aria-hidden="true" />
+              <Palette size={15} color="#81b64c" aria-hidden="true" />
               <span>Board Theme</span>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '8px' }}>
-              {(['tournament', 'dark', 'glass', 'wood', 'midnight'] as BoardTheme[]).map((theme) => {
-                const isActive = boardTheme === theme;
+              {BOARD_THEME_OPTIONS.map((t) => {
+                const isActive = boardTheme === t.id;
                 return (
                   <button
                     type="button"
-                    key={theme}
-                    onClick={() => setBoardTheme(theme)}
+                    key={t.id}
+                    onClick={() => setBoardTheme(t.id)}
                     aria-pressed={isActive}
                     style={{
                       padding: '8px 4px',
-                      backgroundColor: isActive ? '#1c2436' : '#151923',
-                      border: isActive
-                        ? '1px solid #c8aa6e'
-                        : '1px solid rgba(255, 255, 255, 0.08)',
+                      backgroundColor: isActive ? '#363431' : '#302e2b',
+                      border: isActive ? '2px solid #81b64c' : '1px solid #3c3a37',
                       borderRadius: '6px',
-                      color: isActive ? '#ffffff' : '#cbd5e1',
+                      color: isActive ? '#ffffff' : '#c3c2c0',
                       fontSize: '11px',
-                      fontWeight: isActive ? 700 : 500,
+                      fontWeight: isActive ? 700 : 600,
                       cursor: 'pointer',
-                      textTransform: 'capitalize',
-                      boxShadow: isActive ? '0 1px 3px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08)' : '0 1px 2px rgba(0, 0, 0, 0.2)',
-                      transition: 'background-color 150ms ease, border-color 150ms ease',
-                    }}
-                    onMouseEnter={(e) => {
-                      if (!isActive) e.currentTarget.style.backgroundColor = '#1c2230';
-                    }}
-                    onMouseLeave={(e) => {
-                      if (!isActive) e.currentTarget.style.backgroundColor = '#151923';
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: '6px',
                     }}
                   >
-                    {theme}
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        width: '28px',
+                        height: '28px',
+                        borderRadius: '3px',
+                        overflow: 'hidden',
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr',
+                        gridTemplateRows: '1fr 1fr',
+                      }}
+                    >
+                      <div style={{ backgroundColor: t.light }} />
+                      <div style={{ backgroundColor: t.dark }} />
+                      <div style={{ backgroundColor: t.dark }} />
+                      <div style={{ backgroundColor: t.light }} />
+                    </div>
+                    <span>{t.label}</span>
                   </button>
                 );
               })}
@@ -175,15 +179,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               style={{
                 fontSize: '12px',
                 fontWeight: 700,
-                color: '#94a3b8',
+                color: '#c3c2c0',
                 marginBottom: '10px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
               }}
             >
-              <Sliders size={15} color="#10b981" aria-hidden="true" />
-              <span>Analysis Profile</span>
+              <Sliders size={15} color="#81b64c" aria-hidden="true" />
+              <span>Stockfish 19 Engine Strength</span>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
               {(['fast', 'balanced', 'deep', 'max'] as EngineMode[]).map((mode) => {
@@ -196,49 +200,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     aria-pressed={isActive}
                     style={{
                       padding: '8px',
-                      backgroundColor: isActive
-                        ? mode === 'max'
-                          ? '#c8aa6e'
-                          : '#2563eb'
-                        : '#151923',
-                      border: isActive
-                        ? mode === 'max'
-                          ? '1px solid #d4ba82'
-                          : '1px solid #3b82f6'
-                        : '1px solid rgba(255, 255, 255, 0.08)',
+                      backgroundColor: isActive ? '#81b64c' : '#302e2b',
+                      border: isActive ? '1px solid #95c65f' : '1px solid #3c3a37',
                       borderRadius: '6px',
-                      color: isActive
-                        ? mode === 'max'
-                          ? '#080a0f'
-                          : '#ffffff'
-                        : '#cbd5e1',
+                      color: isActive ? '#ffffff' : '#c3c2c0',
                       fontSize: '12px',
-                      fontWeight: isActive ? 700 : 500,
+                      fontWeight: 700,
                       cursor: 'pointer',
                       textTransform: 'capitalize',
-                      boxShadow: isActive ? '0 1px 3px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.15)' : '0 1px 2px rgba(0, 0, 0, 0.2)',
-                      transition: 'background-color 150ms ease, border-color 150ms ease',
-                    }}
-                    onMouseEnter={(e) => {
-                      if (!isActive) e.currentTarget.style.backgroundColor = '#1c2230';
-                    }}
-                    onMouseLeave={(e) => {
-                      if (!isActive) e.currentTarget.style.backgroundColor = '#151923';
                     }}
                   >
-                    {mode === 'max' ? '★ Max' : mode}
+                    {mode}
                   </button>
                 );
               })}
             </div>
 
-            {/* Depth Slider */}
             <div style={{ marginTop: '12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }}>
-                <label htmlFor="settings-depth-slider" style={{ color: '#94a3b8', cursor: 'pointer' }}>
-                  Target Depth (Up to Max Level 30)
+                <label htmlFor="settings-depth-slider" style={{ color: '#c3c2c0', cursor: 'pointer' }}>
+                  Engine Depth (10 – 30)
                 </label>
-                <span className="tabular-nums" style={{ fontWeight: 700, color: depth >= 24 ? '#c8aa6e' : '#f8fafc' }}>
+                <span className="tabular-nums" style={{ fontWeight: 700, color: '#81b64c' }}>
                   {depth}
                 </span>
               </div>
@@ -250,15 +233,49 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 value={depth}
                 onChange={(e) => setDepth(parseInt(e.target.value, 10))}
                 aria-label="Target engine calculation depth"
-                style={{ width: '100%', accentColor: depth >= 24 ? '#c8aa6e' : '#2563eb', cursor: 'pointer' }}
+                style={{ width: '100%', accentColor: '#81b64c', cursor: 'pointer' }}
               />
+            </div>
+
+            <div style={{ marginTop: '14px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '6px' }}>
+                <span style={{ color: '#c3c2c0' }}>Engine Lines (MultiPV)</span>
+                <span className="tabular-nums" style={{ fontWeight: 700, color: '#81b64c' }}>
+                  {multiPv}
+                </span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+                {[1, 2, 3].map((count) => {
+                  const isActive = multiPv === count;
+                  return (
+                    <button
+                      key={count}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => setMultiPv(count)}
+                      style={{
+                        padding: '7px',
+                        backgroundColor: isActive ? '#81b64c' : '#302e2b',
+                        border: isActive ? '1px solid #95c65f' : '1px solid #3c3a37',
+                        borderRadius: '6px',
+                        color: isActive ? '#ffffff' : '#c3c2c0',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {count} Line{count > 1 ? 's' : ''}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
-          {/* Audio & Visual Toggles */}
+          {/* Toggles */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <div style={{ fontSize: '12px', fontWeight: 700, color: '#94a3b8' }}>
-              Preferences
+            <div style={{ fontSize: '12px', fontWeight: 700, color: '#c3c2c0' }}>
+              Board Preferences
             </div>
 
             <label
@@ -266,15 +283,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}
             >
               <span style={{ fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Eye size={16} color="#94a3b8" aria-hidden="true" />
-                Show Best Move &amp; Blunder Arrows
+                <Eye size={16} color="#9e9c99" aria-hidden="true" />
+                Show Best Move &amp; Mistake Arrows
               </span>
               <input
                 id="settings-show-arrows"
                 type="checkbox"
                 checked={showArrows}
                 onChange={(e) => setShowArrows(e.target.checked)}
-                style={{ accentColor: '#2563eb', transform: 'scale(1.15)', cursor: 'pointer' }}
+                style={{ accentColor: '#81b64c', transform: 'scale(1.15)', cursor: 'pointer' }}
               />
             </label>
 
@@ -284,18 +301,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             >
               <span style={{ fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 {soundEnabled ? (
-                  <Volume2 size={16} color="#10b981" aria-hidden="true" />
+                  <Volume2 size={16} color="#81b64c" aria-hidden="true" />
                 ) : (
-                  <VolumeX size={16} color="#64748b" aria-hidden="true" />
+                  <VolumeX size={16} color="#797774" aria-hidden="true" />
                 )}
-                Procedural Sound Synthesizer
+                Board Move Sounds
               </span>
               <input
                 id="settings-sound-enabled"
                 type="checkbox"
                 checked={soundEnabled}
                 onChange={(e) => setSoundEnabled(e.target.checked)}
-                style={{ accentColor: '#2563eb', transform: 'scale(1.15)', cursor: 'pointer' }}
+                style={{ accentColor: '#81b64c', transform: 'scale(1.15)', cursor: 'pointer' }}
               />
             </label>
           </div>

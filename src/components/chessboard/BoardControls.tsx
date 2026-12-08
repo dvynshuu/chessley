@@ -6,6 +6,9 @@ import {
   ChevronRight,
   Play,
   Pause,
+  RotateCcw,
+  Settings,
+  Download,
 } from 'lucide-react';
 
 interface BoardControlsProps {
@@ -15,7 +18,11 @@ interface BoardControlsProps {
   onPrev: () => void;
   onNext: () => void;
   onLast: () => void;
+  onFlipBoard?: () => void;
+  onOpenExport?: () => void;
+  onOpenSettings?: () => void;
   autoplayIntervalMs?: number;
+  compact?: boolean;
 }
 
 export const BoardControls: React.FC<BoardControlsProps> = ({
@@ -25,30 +32,28 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
   onPrev,
   onNext,
   onLast,
+  onFlipBoard,
+  onOpenExport,
+  onOpenSettings,
   autoplayIntervalMs = 800,
+  compact = false,
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
 
-  // Autoplay ticker
   useEffect(() => {
     if (!isPlaying) return;
-
     if (currentPly >= totalPlies) {
       setIsPlaying(false);
       return;
     }
-
     const timer = setInterval(() => {
       onNext();
     }, autoplayIntervalMs);
-
     return () => clearInterval(timer);
   }, [isPlaying, currentPly, totalPlies, onNext, autoplayIntervalMs]);
 
-  // Global Keyboard Shortcuts (Arrow keys & Space)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't capture when typing in an input/textarea
       const target = e.target as HTMLElement;
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
         return;
@@ -76,199 +81,217 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onPrev, onNext, onFirst, onLast]);
 
+  const navBtnStyle = (disabled: boolean): React.CSSProperties => ({
+    flex: 1,
+    height: compact ? '38px' : '40px',
+    backgroundColor: '#363431',
+    border: 'none',
+    borderRadius: '5px',
+    color: disabled ? '#62605d' : '#e7e5e4',
+    cursor: disabled ? 'default' : 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+  });
+
   return (
     <div
       style={{
         display: 'flex',
         alignItems: 'center',
-        justifyContent: 'space-between',
-        backgroundColor: '#0f121a',
-        borderRadius: '8px',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
-        padding: '8px 12px',
+        gap: '6px',
+        backgroundColor: '#21201d',
+        borderTop: '1px solid #1b1a17',
+        padding: compact ? '8px 10px' : '10px 14px',
         width: '100%',
-        maxWidth: '640px',
-        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)',
+        borderRadius: compact ? '6px' : '0',
       }}
     >
-      <div style={{ display: 'flex', gap: '6px' }}>
+      {onFlipBoard && (
         <button
           type="button"
-          onClick={onFirst}
-          disabled={currentPly === 0}
-          title="First Move (Home)"
-          aria-label="First move (Home)"
+          onClick={onFlipBoard}
+          title="Flip Board"
+          aria-label="Flip board"
           style={{
-            minWidth: '40px',
-            minHeight: '40px',
-            padding: '8px',
-            backgroundColor: currentPly === 0 ? '#121620' : '#1c2230',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: '6px',
-            color: currentPly === 0 ? '#475569' : '#f8fafc',
-            cursor: currentPly === 0 ? 'default' : 'pointer',
-            boxShadow: currentPly === 0 ? 'none' : '0 1px 2px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-          }}
-          onMouseEnter={(e) => {
-            if (currentPly > 0) e.currentTarget.style.backgroundColor = '#252b3d';
-          }}
-          onMouseLeave={(e) => {
-            if (currentPly > 0) e.currentTarget.style.backgroundColor = '#1c2230';
-          }}
-        >
-          <ChevronFirst size={18} aria-hidden="true" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onPrev}
-          disabled={currentPly === 0}
-          title="Previous Move (←)"
-          aria-label="Previous move (Left arrow)"
-          style={{
-            minWidth: '40px',
-            minHeight: '40px',
-            padding: '8px',
-            backgroundColor: currentPly === 0 ? '#121620' : '#1c2230',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: '6px',
-            color: currentPly === 0 ? '#475569' : '#f8fafc',
-            cursor: currentPly === 0 ? 'default' : 'pointer',
-            boxShadow: currentPly === 0 ? 'none' : '0 1px 2px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-          }}
-          onMouseEnter={(e) => {
-            if (currentPly > 0) e.currentTarget.style.backgroundColor = '#252b3d';
-          }}
-          onMouseLeave={(e) => {
-            if (currentPly > 0) e.currentTarget.style.backgroundColor = '#1c2230';
-          }}
-        >
-          <ChevronLeft size={18} aria-hidden="true" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setIsPlaying((p) => !p)}
-          title="Play / Pause (Space)"
-          aria-label={isPlaying ? 'Pause autoplay (Space)' : 'Start autoplay (Space)'}
-          style={{
-            minWidth: '44px',
-            minHeight: '40px',
-            padding: '8px 12px',
-            backgroundColor: isPlaying ? '#d97706' : '#2563eb',
-            border: isPlaying ? '1px solid #f59e0b' : '1px solid #3b82f6',
-            borderRadius: '6px',
-            color: '#ffffff',
+            width: '38px',
+            height: compact ? '38px' : '40px',
+            backgroundColor: '#2c2a27',
+            border: 'none',
+            borderRadius: '5px',
+            color: '#c3c2c0',
             cursor: 'pointer',
-            boxShadow: '0 1px 3px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             flexShrink: 0,
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = isPlaying ? '#f59e0b' : '#3b82f6';
+            e.currentTarget.style.backgroundColor = '#3c3a37';
+            e.currentTarget.style.color = '#ffffff';
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = isPlaying ? '#d97706' : '#2563eb';
+            e.currentTarget.style.backgroundColor = '#2c2a27';
+            e.currentTarget.style.color = '#c3c2c0';
           }}
         >
-          {isPlaying ? <Pause size={18} aria-hidden="true" /> : <Play size={18} fill="#ffffff" aria-hidden="true" />}
+          <RotateCcw size={16} aria-hidden="true" />
         </button>
+      )}
 
-        <button
-          type="button"
-          onClick={onNext}
-          disabled={currentPly >= totalPlies}
-          title="Next Move (→)"
-          aria-label="Next move (Right arrow)"
-          style={{
-            minWidth: '40px',
-            minHeight: '40px',
-            padding: '8px',
-            backgroundColor: currentPly >= totalPlies ? '#121620' : '#1c2230',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: '6px',
-            color: currentPly >= totalPlies ? '#475569' : '#f8fafc',
-            cursor: currentPly >= totalPlies ? 'default' : 'pointer',
-            boxShadow: currentPly >= totalPlies ? 'none' : '0 1px 2px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-          }}
-          onMouseEnter={(e) => {
-            if (currentPly < totalPlies) e.currentTarget.style.backgroundColor = '#252b3d';
-          }}
-          onMouseLeave={(e) => {
-            if (currentPly < totalPlies) e.currentTarget.style.backgroundColor = '#1c2230';
-          }}
-        >
-          <ChevronRight size={18} aria-hidden="true" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onLast}
-          disabled={currentPly >= totalPlies}
-          title="Last Move (End)"
-          aria-label="Last move (End)"
-          style={{
-            minWidth: '40px',
-            minHeight: '40px',
-            padding: '8px',
-            backgroundColor: currentPly >= totalPlies ? '#121620' : '#1c2230',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: '6px',
-            color: currentPly >= totalPlies ? '#475569' : '#f8fafc',
-            cursor: currentPly >= totalPlies ? 'default' : 'pointer',
-            boxShadow: currentPly >= totalPlies ? 'none' : '0 1px 2px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-          }}
-          onMouseEnter={(e) => {
-            if (currentPly < totalPlies) e.currentTarget.style.backgroundColor = '#252b3d';
-          }}
-          onMouseLeave={(e) => {
-            if (currentPly < totalPlies) e.currentTarget.style.backgroundColor = '#1c2230';
-          }}
-        >
-          <ChevronLast size={18} aria-hidden="true" />
-        </button>
-      </div>
-
-      {/* Move Info Architectural Badge */}
-      <div
-        className="tabular-nums"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          backgroundColor: '#151923',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-          padding: '4px 10px',
-          borderRadius: '4px',
-          fontFamily: "'JetBrains Mono', monospace",
-          fontSize: '12px',
-          fontWeight: 700,
-          color: '#e2e8f0',
-          boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3)',
+      <button
+        type="button"
+        onClick={onFirst}
+        disabled={currentPly === 0}
+        title="First Move (Home)"
+        aria-label="First move (Home)"
+        style={navBtnStyle(currentPly === 0)}
+        onMouseEnter={(e) => {
+          if (currentPly > 0) e.currentTarget.style.backgroundColor = '#454340';
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.backgroundColor = '#363431';
         }}
       >
-        <span style={{ color: '#c8aa6e' }}>Ply {currentPly}</span>
-        <span style={{ color: '#64748b' }}>/</span>
-        <span style={{ color: '#94a3b8' }}>{totalPlies}</span>
-      </div>
+        <ChevronFirst size={19} aria-hidden="true" />
+      </button>
+
+      <button
+        type="button"
+        onClick={onPrev}
+        disabled={currentPly === 0}
+        title="Previous Move (←)"
+        aria-label="Previous move (Left arrow)"
+        style={navBtnStyle(currentPly === 0)}
+        onMouseEnter={(e) => {
+          if (currentPly > 0) e.currentTarget.style.backgroundColor = '#454340';
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.backgroundColor = '#363431';
+        }}
+      >
+        <ChevronLeft size={20} aria-hidden="true" />
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setIsPlaying((p) => !p)}
+        title="Play / Pause (Space)"
+        aria-label={isPlaying ? 'Pause autoplay (Space)' : 'Start autoplay (Space)'}
+        style={{
+          flex: 1.15,
+          height: compact ? '38px' : '40px',
+          backgroundColor: isPlaying ? '#ffa459' : '#81b64c',
+          border: 'none',
+          borderRadius: '5px',
+          color: '#ffffff',
+          cursor: 'pointer',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          boxShadow: isPlaying ? '0 2px 0 #b86724' : '0 2px 0 #45753c',
+        }}
+      >
+        {isPlaying ? <Pause size={17} aria-hidden="true" /> : <Play size={17} fill="#ffffff" aria-hidden="true" />}
+      </button>
+
+      <button
+        type="button"
+        onClick={onNext}
+        disabled={currentPly >= totalPlies}
+        title="Next Move (→)"
+        aria-label="Next move (Right arrow)"
+        style={navBtnStyle(currentPly >= totalPlies)}
+        onMouseEnter={(e) => {
+          if (currentPly < totalPlies) e.currentTarget.style.backgroundColor = '#454340';
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.backgroundColor = '#363431';
+        }}
+      >
+        <ChevronRight size={20} aria-hidden="true" />
+      </button>
+
+      <button
+        type="button"
+        onClick={onLast}
+        disabled={currentPly >= totalPlies}
+        title="Last Move (End)"
+        aria-label="Last move (End)"
+        style={navBtnStyle(currentPly >= totalPlies)}
+        onMouseEnter={(e) => {
+          if (currentPly < totalPlies) e.currentTarget.style.backgroundColor = '#454340';
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.backgroundColor = '#363431';
+        }}
+      >
+        <ChevronLast size={19} aria-hidden="true" />
+      </button>
+
+      {onOpenExport && (
+        <button
+          type="button"
+          onClick={onOpenExport}
+          title="Share / Export PGN"
+          aria-label="Share or export PGN"
+          style={{
+            width: '38px',
+            height: compact ? '38px' : '40px',
+            backgroundColor: '#2c2a27',
+            border: 'none',
+            borderRadius: '5px',
+            color: '#c3c2c0',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.backgroundColor = '#3c3a37';
+            e.currentTarget.style.color = '#ffffff';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.backgroundColor = '#2c2a27';
+            e.currentTarget.style.color = '#c3c2c0';
+          }}
+        >
+          <Download size={16} aria-hidden="true" />
+        </button>
+      )}
+
+      {onOpenSettings && (
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          title="Settings"
+          aria-label="Settings"
+          style={{
+            width: '38px',
+            height: compact ? '38px' : '40px',
+            backgroundColor: '#2c2a27',
+            border: 'none',
+            borderRadius: '5px',
+            color: '#c3c2c0',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.backgroundColor = '#3c3a37';
+            e.currentTarget.style.color = '#ffffff';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.backgroundColor = '#2c2a27';
+            e.currentTarget.style.color = '#c3c2c0';
+          }}
+        >
+          <Settings size={16} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 };

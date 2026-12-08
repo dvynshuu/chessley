@@ -15,142 +15,94 @@ export const EvaluationBar: React.FC<EvaluationBarProps> = ({
 }) => {
   const currentScore = score || { type: 'cp', value: 0 };
   const whitePercent = getEvaluationBarPercentage(currentScore);
-  const scoreText = formatScore(currentScore, 'w');
+  const rawText = formatScore(currentScore, 'w');
+  // Chess.com strips leading '+' inside the compact eval bar for clean readability (e.g. "1.4" instead of "+1.4")
+  const scoreText = rawText.startsWith('+') ? rawText.slice(1) : rawText;
 
   const isWhiteLeading =
     currentScore.type === 'mate'
       ? currentScore.value > 0 || (currentScore.value === 0 && !Object.is(currentScore.value, -0))
       : currentScore.value >= 0;
 
-  // Determine badge placement on the leading player's portion of the bar
   const isBadgeAtBottom = orientation === 'w' ? isWhiteLeading : !isWhiteLeading;
 
   return (
     <div
       role="meter"
-      aria-label={`Position evaluation: ${scoreText}`}
+      aria-label={`Position evaluation: ${rawText}`}
       aria-valuenow={Math.round(whitePercent)}
       aria-valuemin={0}
       aria-valuemax={100}
       style={{
-        width: '34px',
+        width: '28px',
         height: '100%',
-        minHeight: '260px',
-        borderRadius: '8px',
+        minHeight: '240px',
+        borderRadius: '3px',
         overflow: 'hidden',
         position: 'relative',
         display: 'flex',
         flexDirection: orientation === 'w' ? 'column' : 'column-reverse',
-        border: '1px solid rgba(255, 255, 255, 0.12)',
-        boxShadow: '0 4px 16px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
         userSelect: 'none',
-        backgroundColor: '#10141d',
+        backgroundColor: '#403d39',
+        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.35)',
+        flexShrink: 0,
       }}
     >
-      {/* Advantage Tick Marks (±5, ±2, 0.00) */}
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          pointerEvents: 'none',
-          zIndex: 5,
-        }}
-      >
-        {/* Equality center dash */}
-        <div
-          style={{
-            position: 'absolute',
-            top: '50%',
-            left: '2px',
-            right: '2px',
-            height: '1px',
-            backgroundColor: 'rgba(255, 255, 255, 0.35)',
-          }}
-        />
-        {/* +2 advantage mark (approx 35% from top) */}
-        <div
-          style={{
-            position: 'absolute',
-            top: '35%',
-            left: '4px',
-            width: '6px',
-            height: '1px',
-            backgroundColor: 'rgba(255, 255, 255, 0.2)',
-          }}
-        />
-        {/* -2 advantage mark (approx 65% from top) */}
-        <div
-          style={{
-            position: 'absolute',
-            top: '65%',
-            left: '4px',
-            width: '6px',
-            height: '1px',
-            backgroundColor: 'rgba(255, 255, 255, 0.2)',
-          }}
-        />
-      </div>
-
-      {/* Black block of the evaluation bar */}
+      {/* Black Section (#403d39) */}
       <div
         style={{
           width: '100%',
           height: `${100 - whitePercent}%`,
-          backgroundColor: '#10141d',
-          transition: 'height 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
+          backgroundColor: '#403d39',
+          transition: 'height 0.32s cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       />
 
-      {/* White block of the evaluation bar */}
+      {/* White Section (#ffffff) */}
       <div
         style={{
           width: '100%',
           height: `${whitePercent}%`,
-          backgroundColor: '#f8fafc',
-          transition: 'height 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
+          backgroundColor: '#ffffff',
+          transition: 'height 0.32s cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       />
 
-      {/* Score Text Badge */}
+      {/* Chess.com Flush Eval Label Inside Bar */}
       <div
         className="tabular-nums"
         style={{
           position: 'absolute',
-          left: '3px',
-          right: '3px',
-          [isBadgeAtBottom ? 'bottom' : 'top']: '6px',
+          left: 0,
+          right: 0,
+          [isBadgeAtBottom ? 'bottom' : 'top']: '5px',
           textAlign: 'center',
-          fontSize: '11px',
+          fontSize: '10px',
           fontWeight: 800,
-          fontFamily: "'JetBrains Mono', monospace",
-          padding: '2px 0',
-          borderRadius: '4px',
-          backgroundColor: isWhiteLeading ? '#080a0f' : '#ffffff',
-          color: isWhiteLeading ? '#f8fafc' : '#080a0f',
-          boxShadow: '0 1px 3px rgba(0, 0, 0, 0.5)',
-          border: '1px solid rgba(255, 255, 255, 0.15)',
+          fontFamily: "'Inter', sans-serif",
+          color: isWhiteLeading ? '#302e2b' : '#ffffff',
           pointerEvents: 'none',
-          letterSpacing: '-0.3px',
+          letterSpacing: '-0.4px',
           zIndex: 10,
         }}
       >
         {scoreText}
       </div>
 
-      {/* Active calculation indicator */}
+      {/* Subtle Analyzing Dot */}
       {isAnalyzing && (
         <div
           aria-hidden="true"
           style={{
             position: 'absolute',
-            top: '4px',
-            right: '4px',
+            top: '50%',
+            left: '50%',
+            transform: 'translate(-50%, -50%)',
             width: '5px',
             height: '5px',
             borderRadius: '50%',
-            backgroundColor: '#10b981',
-            boxShadow: '0 1px 2px rgba(0, 0, 0, 0.4)',
-            animation: 'pulse 1.2s infinite',
+            backgroundColor: '#81b64c',
+            animation: 'pulse 1.1s infinite',
             zIndex: 15,
           }}
         />

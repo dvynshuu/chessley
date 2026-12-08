@@ -1,41 +1,13 @@
-# Chessley Design Principles & Anti-AI Slop Rules
+# Chessley Design Principles (Chess.com Theme)
 
-These design principles are mandatory across the entire Chessley codebase. Every agent, developer, and automated refactor must strictly adhere to these rules without exception.
+These design principles apply across the Chessley codebase to maintain a cohesive Chess.com Game Review and Analysis experience.
 
----
-
-## 1. Absolute Zero-Tolerance for AI Generic Design Tropes
-
-1. **NO Radioactive Glows or Blurred Smog**:
-   - Never use colored `box-shadow` glows (`0 0 20px rgba(purple, 0.4)`, `0 0 16px rgba(green, 0.4)`).
-   - Never put floating radial gradient blur blobs in page backgrounds or behind icons.
-   - Use physical directional elevation with top specular highlights (`inset 0 1px 0 rgba(255, 255, 255, 0.08)`).
-
-2. **NO Gratuitous Backdrop Blur Sprawl**:
-   - Do not slap `backdrop-filter: blur(16px)` on static containers, nested cards, buttons, or list items.
-   - Use solid, architecturally layered carbon surfaces (`#080a0f`, `#0f121a`, `#151923`, `#1c2230`).
-   - Reserve backdrop filters strictly for true floating overlays (sticky navbar, modal scrim).
-
-3. **NO 100px Pills or Squircle Sprawl**:
-   - Never use `border-radius: 100px` or `border-radius: 9999px` on action buttons, cards, or workspace bays.
-   - Strictly follow architectural radii: `4px` (micro tags), `6px` (tool controls/inputs), `8px` (buttons), `10px-12px` (cards/board), `14px` (modals).
-
-4. **NO Rainbow Diagonal Button Gradients**:
-   - Never use `linear-gradient(135deg, ...)` on buttons or text headers.
-   - Use confident, solid pigment values with tactile top bevels (`box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 1px 2px rgba(0, 0, 0, 0.4)`).
-
-5. **NO Continuous Looping Animations / Heartbeat Pulses**:
-   - Do not use continuous pulse animations on buttons, badges, or icons.
-   - Micro-animations must only trigger on discrete user actions or real-time engine calculation state changes.
-
-6. **NO Low-Contrast Muddy Text**:
-   - Maintain strict WCAG AA+ contrast: `#f8fafc` for primary headers, `#e2e8f0` for body copy, `#94a3b8` for secondary descriptors.
-   - Never use unreadable washed-out greys (`#64748b`) for body paragraphs.
-
-7. **Mandatory Tabular Alignment**:
-   - All chess scores, FENs, move numbers, clock times, nodes, NPS, and depths must use `JetBrains Mono` and `tabular-nums`.
-
----
+## 1. Surface & Color Discipline
+1. **Warm Charcoal Surfaces**: Use `#302e2b` for the main board stage, `#262421` for the left navigation rail, right sidebar, and modals, `#21201d` for headers/footers/insets, and `#363431` / `#484541` for interactive controls and active move highlights.
+2. **Signature Green Actions**: Primary CTAs use `#81b64c` (hover `#95c65f`) with a tactile 3D bottom lip (`0 4px 0 #45753c`).
+3. **Zero Neon Glows or Blur Sprawl**: Rely on crisp solid surfaces, flat shadows, and clean borders (`#1b1a17`, `#3c3a37`).
+4. **High-Contrast Text**: `#ffffff` for primary headings and active moves, `#dad8d6` / `#c3c2c0` for notation and descriptions, `#9e9c99` for secondary labels.
+5. **Tabular Alignment**: Numeric evaluations, accuracy percentages, depths, nodes, and move numbers use `tabular-nums`.
 
 ## 2. Design System Reference
-Always cross-reference and verify components against the full design system documentation in [`.agents/skills/design-system/SKILL.md`](../skills/design-system/SKILL.md).
+See [`.agents/skills/design-system/SKILL.md`](../skills/design-system/SKILL.md) for the full Chess.com token and layout specification.

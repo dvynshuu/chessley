@@ -1,6 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { ChessGame, MoveAnalysis } from '../../chess/types';
-import { formatScore } from '../../chess/EvaluationUtils';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { ChessGame, MoveAnalysis, MoveClassification } from '../../chess/types';
 import { CLASSIFICATION_META } from '../../chess/Classification';
 
 interface MoveListProps {
@@ -9,6 +8,175 @@ interface MoveListProps {
   currentPly: number;
   onSelectPly: (ply: number) => void;
 }
+
+interface MovePairRowProps {
+  moveNumber: number;
+  rowIndex: number;
+  whiteSan?: string;
+  whitePly?: number;
+  blackSan?: string;
+  blackPly?: number;
+  isWhiteActive: boolean;
+  isBlackActive: boolean;
+  whiteClassification?: MoveClassification;
+  blackClassification?: MoveClassification;
+  activeItemRef: React.RefObject<HTMLButtonElement>;
+  onSelectPly: (ply: number) => void;
+}
+
+const MoveCell: React.FC<{
+  san?: string;
+  ply?: number;
+  moveNumber: number;
+  sideLabel: 'White' | 'Black';
+  isActive: boolean;
+  classification?: MoveClassification;
+  activeItemRef: React.RefObject<HTMLButtonElement>;
+  onSelectPly: (ply: number) => void;
+}> = ({
+  san,
+  ply,
+  moveNumber,
+  sideLabel,
+  isActive,
+  classification,
+  activeItemRef,
+  onSelectPly,
+}) => {
+  if (!san || ply === undefined) return <div />;
+
+  const meta = classification ? CLASSIFICATION_META[classification] : null;
+  const showBadge =
+    meta &&
+    classification &&
+    classification !== 'good' &&
+    classification !== 'excellent';
+
+  return (
+    <button
+      type="button"
+      ref={isActive ? activeItemRef : undefined}
+      onClick={() => onSelectPly(ply)}
+      aria-label={`Move ${moveNumber}, ${sideLabel}: ${san}`}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: '5px 8px',
+        borderRadius: '4px',
+        border: 'none',
+        backgroundColor: isActive ? '#484541' : 'transparent',
+        borderBottom: isActive ? '2px solid #81b64c' : '2px solid transparent',
+        color: isActive ? '#ffffff' : '#dad8d6',
+        cursor: 'pointer',
+        fontWeight: isActive ? 700 : 600,
+        fontFamily: "'Inter', sans-serif",
+        fontSize: '13px',
+        textAlign: 'left',
+        minWidth: 0,
+      }}
+      onMouseEnter={(e) => {
+        if (!isActive) e.currentTarget.style.backgroundColor = '#363431';
+      }}
+      onMouseLeave={(e) => {
+        if (!isActive) e.currentTarget.style.backgroundColor = 'transparent';
+      }}
+    >
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {san}
+      </span>
+
+      {showBadge && meta && (
+        <span
+          title={meta.name}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            minWidth: '18px',
+            height: '18px',
+            padding: '0 4px',
+            borderRadius: '9px',
+            backgroundColor: meta.color,
+            color: '#ffffff',
+            fontSize: '10px',
+            fontWeight: 800,
+            flexShrink: 0,
+            marginLeft: '4px',
+          }}
+        >
+          {meta.symbol}
+        </span>
+      )}
+    </button>
+  );
+};
+
+const MovePairRow = React.memo<MovePairRowProps>(
+  ({
+    moveNumber,
+    rowIndex,
+    whiteSan,
+    whitePly,
+    blackSan,
+    blackPly,
+    isWhiteActive,
+    isBlackActive,
+    whiteClassification,
+    blackClassification,
+    activeItemRef,
+    onSelectPly,
+  }) => {
+    return (
+      <div
+        className="virtual-row tabular-nums"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '42px 1fr 1fr',
+          alignItems: 'center',
+          padding: '2px 8px',
+          backgroundColor: rowIndex % 2 === 0 ? '#262421' : '#2b2926',
+          gap: '4px',
+        }}
+      >
+        <span
+          style={{
+            color: '#797774',
+            fontSize: '12px',
+            fontWeight: 600,
+            paddingLeft: '4px',
+          }}
+        >
+          {moveNumber}.
+        </span>
+
+        <MoveCell
+          san={whiteSan}
+          ply={whitePly}
+          moveNumber={moveNumber}
+          sideLabel="White"
+          isActive={isWhiteActive}
+          classification={whiteClassification}
+          activeItemRef={activeItemRef}
+          onSelectPly={onSelectPly}
+        />
+
+        <MoveCell
+          san={blackSan}
+          ply={blackPly}
+          moveNumber={moveNumber}
+          sideLabel="Black"
+          isActive={isBlackActive}
+          classification={blackClassification}
+          activeItemRef={activeItemRef}
+          onSelectPly={onSelectPly}
+        />
+      </div>
+    );
+  }
+);
+
+MovePairRow.displayName = 'MovePairRow';
 
 export const MoveList: React.FC<MoveListProps> = ({
   game,
@@ -19,28 +187,34 @@ export const MoveList: React.FC<MoveListProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const activeItemRef = useRef<HTMLButtonElement>(null);
 
-  // Group moves into pairs: [Move 1 White, Move 1 Black], [Move 2 White, Move 2 Black], etc.
-  const movePairs: { moveNumber: number; white?: { san: string; ply: number }; black?: { san: string; ply: number } }[] = [];
-  let currentPair: { moveNumber: number; white?: { san: string; ply: number }; black?: { san: string; ply: number } } | null = null;
+  const movePairs = useMemo(() => {
+    const pairs: {
+      moveNumber: number;
+      white?: { san: string; ply: number };
+      black?: { san: string; ply: number };
+    }[] = [];
 
-  for (const m of game.moves) {
-    if (!currentPair || currentPair.moveNumber !== m.moveNumber) {
-      if (currentPair) {
-        movePairs.push(currentPair);
+    let currentPair: {
+      moveNumber: number;
+      white?: { san: string; ply: number };
+      black?: { san: string; ply: number };
+    } | null = null;
+
+    for (const m of game.moves) {
+      if (!currentPair || currentPair.moveNumber !== m.moveNumber) {
+        if (currentPair) pairs.push(currentPair);
+        currentPair = { moveNumber: m.moveNumber };
       }
-      currentPair = { moveNumber: m.moveNumber };
+      if (m.color === 'w') {
+        currentPair.white = { san: m.san, ply: m.ply };
+      } else {
+        currentPair.black = { san: m.san, ply: m.ply };
+      }
     }
-    if (m.color === 'w') {
-      currentPair.white = { san: m.san, ply: m.ply };
-    } else {
-      currentPair.black = { san: m.san, ply: m.ply };
-    }
-  }
-  if (currentPair) {
-    movePairs.push(currentPair);
-  }
+    if (currentPair) pairs.push(currentPair);
+    return pairs;
+  }, [game.moves]);
 
-  // Smooth scroll container to keep current move in view
   useEffect(() => {
     if (activeItemRef.current) {
       activeItemRef.current.scrollIntoView({
@@ -56,177 +230,36 @@ export const MoveList: React.FC<MoveListProps> = ({
       style={{
         display: 'flex',
         flexDirection: 'column',
-        height: '100%',
-        maxHeight: '340px',
+        flex: 1,
+        minHeight: '180px',
         overflowY: 'auto',
-        backgroundColor: '#0f121a',
-        borderRadius: '8px',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
-        padding: '8px',
-        boxShadow: '0 2px 12px rgba(0, 0, 0, 0.4)',
-        fontFamily: "'JetBrains Mono', monospace",
+        backgroundColor: '#262421',
         fontSize: '13px',
       }}
     >
-      {movePairs.map((pair) => {
-        const whiteAnalysis = pair.white ? analyses[pair.white.ply] : null;
-        const blackAnalysis = pair.black ? analyses[pair.black.ply] : null;
-
-        const isWhiteActive = pair.white && currentPly === pair.white.ply;
-        const isBlackActive = pair.black && currentPly === pair.black.ply;
-
-        return (
-          <div
+      {movePairs.length === 0 ? (
+        <div style={{ padding: '20px', textAlign: 'center', color: '#797774', fontSize: '13px' }}>
+          No moves loaded. Import a game or PGN to begin.
+        </div>
+      ) : (
+        movePairs.map((pair, idx) => (
+          <MovePairRow
             key={`move_row_${pair.moveNumber}`}
-            className="virtual-row tabular-nums"
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '40px 1fr 1fr',
-              alignItems: 'center',
-              padding: '2px 4px',
-              borderRadius: '6px',
-              backgroundColor: pair.moveNumber % 2 === 0 ? 'rgba(255, 255, 255, 0.02)' : 'transparent',
-              marginBottom: '2px',
-            }}
-          >
-            {/* Move Number */}
-            <span style={{ color: '#64748b', fontSize: '12px', fontWeight: 600 }}>
-              {pair.moveNumber}.
-            </span>
-
-            {/* White Move */}
-            {pair.white ? (
-              <button
-                type="button"
-                ref={isWhiteActive ? activeItemRef : undefined}
-                onClick={() => onSelectPly(pair.white!.ply)}
-                aria-label={`Move ${pair.moveNumber}, White: ${pair.white.san}`}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '5px 8px',
-                  borderRadius: '4px',
-                  border: 'none',
-                  backgroundColor: isWhiteActive ? '#1c2436' : 'transparent',
-                  color: isWhiteActive ? '#ffffff' : '#cbd5e1',
-                  cursor: 'pointer',
-                  fontWeight: isWhiteActive ? 800 : 500,
-                  boxShadow: isWhiteActive
-                    ? '0 1px 2px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06)'
-                    : 'none',
-                  borderLeft: isWhiteActive ? '3px solid #c8aa6e' : '3px solid transparent',
-                  transition: 'background-color 0.12s ease, border-left-color 0.12s ease',
-                  fontFamily: 'inherit',
-                  fontSize: 'inherit',
-                }}
-                onMouseEnter={(e) => {
-                  if (!isWhiteActive) e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.04)';
-                }}
-                onMouseLeave={(e) => {
-                  if (!isWhiteActive) e.currentTarget.style.backgroundColor = 'transparent';
-                }}
-              >
-                <span>{pair.white.san}</span>
-                {whiteAnalysis && (
-                  <span
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      fontSize: '11px',
-                    }}
-                  >
-                    <span style={{ opacity: isWhiteActive ? 0.9 : 0.6, fontSize: '10px' }}>
-                      {formatScore(whiteAnalysis.playedScoreAfter)}
-                    </span>
-                    <span
-                      style={{
-                        padding: '1px 4px',
-                        borderRadius: '3px',
-                        backgroundColor: CLASSIFICATION_META[whiteAnalysis.classification]?.bgColor || 'transparent',
-                        color: CLASSIFICATION_META[whiteAnalysis.classification]?.color || '#cbd5e1',
-                        fontWeight: 800,
-                        fontSize: '11px',
-                      }}
-                    >
-                      {CLASSIFICATION_META[whiteAnalysis.classification]?.symbol}
-                    </span>
-                  </span>
-                )}
-              </button>
-            ) : (
-              <div />
-            )}
-
-            {/* Black Move */}
-            {pair.black ? (
-              <button
-                type="button"
-                ref={isBlackActive ? activeItemRef : undefined}
-                onClick={() => onSelectPly(pair.black!.ply)}
-                aria-label={`Move ${pair.moveNumber}, Black: ${pair.black.san}`}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '5px 8px',
-                  borderRadius: '4px',
-                  border: 'none',
-                  backgroundColor: isBlackActive ? '#1c2436' : 'transparent',
-                  color: isBlackActive ? '#ffffff' : '#cbd5e1',
-                  cursor: 'pointer',
-                  fontWeight: isBlackActive ? 800 : 500,
-                  boxShadow: isBlackActive
-                    ? '0 1px 2px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06)'
-                    : 'none',
-                  borderLeft: isBlackActive ? '3px solid #c8aa6e' : '3px solid transparent',
-                  transition: 'background-color 0.12s ease, border-left-color 0.12s ease',
-                  marginLeft: '4px',
-                  fontFamily: 'inherit',
-                  fontSize: 'inherit',
-                }}
-                onMouseEnter={(e) => {
-                  if (!isBlackActive) e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.04)';
-                }}
-                onMouseLeave={(e) => {
-                  if (!isBlackActive) e.currentTarget.style.backgroundColor = 'transparent';
-                }}
-              >
-                <span>{pair.black.san}</span>
-                {blackAnalysis && (
-                  <span
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      fontSize: '11px',
-                    }}
-                  >
-                    <span style={{ opacity: isBlackActive ? 0.9 : 0.6, fontSize: '10px' }}>
-                      {formatScore(blackAnalysis.playedScoreAfter)}
-                    </span>
-                    <span
-                      style={{
-                        padding: '1px 4px',
-                        borderRadius: '3px',
-                        backgroundColor: CLASSIFICATION_META[blackAnalysis.classification]?.bgColor || 'transparent',
-                        color: CLASSIFICATION_META[blackAnalysis.classification]?.color || '#cbd5e1',
-                        fontWeight: 800,
-                        fontSize: '11px',
-                      }}
-                    >
-                      {CLASSIFICATION_META[blackAnalysis.classification]?.symbol}
-                    </span>
-                  </span>
-                )}
-              </button>
-            ) : (
-              <div />
-            )}
-          </div>
-        );
-      })}
+            moveNumber={pair.moveNumber}
+            rowIndex={idx}
+            whiteSan={pair.white?.san}
+            whitePly={pair.white?.ply}
+            blackSan={pair.black?.san}
+            blackPly={pair.black?.ply}
+            isWhiteActive={Boolean(pair.white && currentPly === pair.white.ply)}
+            isBlackActive={Boolean(pair.black && currentPly === pair.black.ply)}
+            whiteClassification={pair.white ? analyses[pair.white.ply]?.classification : undefined}
+            blackClassification={pair.black ? analyses[pair.black.ply]?.classification : undefined}
+            activeItemRef={activeItemRef}
+            onSelectPly={onSelectPly}
+          />
+        ))
+      )}
     </div>
   );
 };

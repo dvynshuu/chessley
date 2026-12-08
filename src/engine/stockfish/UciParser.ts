@@ -6,7 +6,7 @@ export class UciParser {
    * Returns null if line is not an info line or lacks essential depth/score/pv data.
    */
   public static parseInfoLine(line: string): EngineInfo | null {
-    if (!line.startsWith('info ')) {
+    if (!line.startsWith('info ') || !line.includes(' score ')) {
       return null;
     }
 
@@ -15,6 +15,7 @@ export class UciParser {
     let seldepth: number | undefined;
     let multipv = 1;
     let score: EngineScore | null = null;
+    let isBound = false;
     let nodes: number | undefined;
     let nps: number | undefined;
     let hashfull: number | undefined;
@@ -38,6 +39,10 @@ export class UciParser {
         } else if (type === 'mate') {
           score = { type: 'mate', value: isNaN(val) ? 0 : val };
         }
+        if (i + 1 < tokens.length && (tokens[i + 1] === 'upperbound' || tokens[i + 1] === 'lowerbound')) {
+          isBound = true;
+          i++;
+        }
       } else if (token === 'nodes' && i + 1 < tokens.length) {
         nodes = parseInt(tokens[++i], 10);
       } else if (token === 'nps' && i + 1 < tokens.length) {
@@ -47,23 +52,21 @@ export class UciParser {
       } else if (token === 'time' && i + 1 < tokens.length) {
         time = parseInt(tokens[++i], 10);
       } else if (token === 'pv') {
-        // Everything after pv is the move line
         pv = tokens.slice(i + 1);
         break;
       }
     }
 
-    // Accept score even at depth 0 if it is a terminal mate or evaluation
     if (!score || (depth === 0 && score.type !== 'mate')) {
       return null;
     }
 
-    // In UCI, if score is mate 0, the side to move has been checkmated (loss: -0)
+    // In UCI, mate 0 means the side to move is checkmated (-0)
     if (score.type === 'mate' && score.value === 0) {
       score = { type: 'mate', value: -0 };
     }
 
-    return {
+    const info: EngineInfo = {
       depth,
       seldepth,
       multipv,
@@ -74,6 +77,12 @@ export class UciParser {
       time,
       pv,
     };
+
+    if (isBound) {
+      info.isBound = true;
+    }
+
+    return info;
   }
 
   /**

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Montserrat:wght@700;800;900&display=swap');
 
 *, *::before, *::after {
   box-sizing: border-box;
@@ -7,111 +7,120 @@
 }
 
 :root {
-  /* ── Master Surface Planes (Deep Carbon Obsidian) ── */
-  --bg-canvas: #080a0f;
-  --bg-main: #080a0f;
-  --bg-surface-1: #0f121a;     /* Bays, navbar, primary workstation shell */
-  --bg-surface-2: #151923;     /* Panels, cards, modal dialogue frames */
-  --bg-surface-3: #1c2230;     /* Elevated control tiles, inputs, button surfaces */
-  --bg-surface-hover: #232a3b; /* Interactive hover elevation */
-  --bg-surface-active: #2b3347;/* Active pressed state */
+  /* ── Chess.com Dark Mode Surface Palette ── */
+  --bg-canvas: #302e2b;
+  --bg-main: #302e2b;
+  --bg-sidebar: #262421;
+  --bg-surface-1: #262421;
+  --bg-surface-2: #21201d;
+  --bg-surface-3: #363431;
+  --bg-surface-hover: #3f3d3a;
+  --bg-surface-active: #484541;
+  --bg-row-alt: #2b2926;
 
-  /* Legacy aliases for backward compatibility */
-  --bg-surface: #0f121a;
-  --bg-elevated: #151923;
+  /* ── Borders ── */
+  --border-subtle: 1px solid rgba(255, 255, 255, 0.07);
+  --border-default: 1px solid #3c3a37;
+  --border-dark: 1px solid #1b1a17;
+  --border-green: 1px solid #81b64c;
 
-  /* ── Precision Micro-Borders ── */
-  --border-subtle: 1px solid rgba(255, 255, 255, 0.06);
-  --border-default: 1px solid rgba(255, 255, 255, 0.10);
-  --border-highlight: 1px solid rgba(255, 255, 255, 0.16);
-  --border-hover: 1px solid rgba(255, 255, 255, 0.20);
-  --border-gold: 1px solid rgba(200, 170, 110, 0.35);
+  /* ── Typography Colors ── */
+  --text-primary: #ffffff;
+  --text-secondary: #dad8d6;
+  --text-muted: #9e9c99;
+  --text-dim: #797774;
 
-  /* ── Typographic Hierarchy ── */
-  --text-primary: #f8fafc;
-  --text-secondary: #e2e8f0;
-  --text-muted: #94a3b8;
-  --text-dim: #64748b;
+  /* ── Chess.com Brand Green & 3D Bevel Accents ── */
+  --chess-green: #81b64c;
+  --chess-green-hover: #95c65f;
+  --chess-green-shadow: #45753c;
+  --chess-dark-btn: #3c3a37;
+  --chess-dark-btn-hover: #494743;
+  --chess-dark-btn-shadow: #21201d;
 
-  /* ── Master Brand (Chessley Champagne Gold) ── */
-  --gold-primary: #c8aa6e;
-  --gold-hover: #d4ba82;
-  --gold-dim: rgba(200, 170, 110, 0.12);
-  --accent-gold: #c8aa6e;
+  /* ── Chess.com Classification Palette ── */
+  --class-brilliant: #1baca6;
+  --class-great: #5c8bb0;
+  --class-best: #96bc4b;
+  --class-excellent: #96bc4b;
+  --class-good: #95af8a;
+  --class-book: #a88865;
+  --class-inaccuracy: #f7c631;
+  --class-mistake: #ffa459;
+  --class-blunder: #fa412d;
+  --class-miss: #ff7769;
 
-  /* ── Semantic Chess Move & Status Accents ── */
-  --accent-blue: #3b82f6;
-  --accent-purple: #8b5cf6;
-  --accent-cyan: #38bdf8;
-  --accent-emerald: #10b981;
-  --accent-amber: #f59e0b;
-  --accent-red: #ef4444;
+  /* ── Elevation & Radii ── */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45);
+  --shadow-modal: 0 20px 50px rgba(0, 0, 0, 0.75);
 
-  /* ── Architectural Elevation & Lighting ── */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --shadow-lg: 0 12px 32px -4px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --shadow-modal: 0 24px 64px -8px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.12);
-
-  /* ── Architectural Radii ── */
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 14px;
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
 }
 
 body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
   overflow-x: hidden;
 }
 
-/* Subtle, organic tactile noise layer (0.018 opacity) for physical material grain */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 9998;
-  opacity: 0.02;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
-  background-repeat: repeat;
-  background-size: 140px 140px;
-}
-
-/* Grandmaster Architectural Surfaces */
-.glass-panel,
-.workstation-panel {
-  background: var(--bg-surface-1);
-  border: var(--border-default);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
-}
-
-.glass-card,
-.workstation-card {
-  background: var(--bg-surface-2);
-  border: var(--border-subtle);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
-}
-
-/* Buttons: Physical Tactile Elevation */
 button {
   font-family: inherit;
-  transition: transform 0.1s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+  transition: background-color 0.12s ease, color 0.12s ease, transform 0.08s ease, box-shadow 0.12s ease, border-color 0.12s ease;
 }
 
-button:active {
-  transform: translateY(1px);
+/* Tactile Chess.com 3D Green Button */
+.chesscom-btn-green {
+  background-color: var(--chess-green);
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--chess-green-shadow);
+  transform: translateY(0);
 }
 
-/* Focus Ring: Crisp Champagne Gold Ring (Zero Radioactive Bloom) */
+.chesscom-btn-green:hover:not(:disabled) {
+  background-color: var(--chess-green-hover);
+}
+
+.chesscom-btn-green:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--chess-green-shadow);
+}
+
+/* Tactile Chess.com 3D Dark Secondary Button */
+.chesscom-btn-dark {
+  background-color: var(--chess-dark-btn);
+  color: #e7e5e4;
+  border: none;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 3px 0 var(--chess-dark-btn-shadow);
+  transform: translateY(0);
+}
+
+.chesscom-btn-dark:hover:not(:disabled) {
+  background-color: var(--chess-dark-btn-hover);
+  color: #ffffff;
+}
+
+.chesscom-btn-dark:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--chess-dark-btn-shadow);
+}
+
+/* Focus Accessibility */
 :focus:not(:focus-visible) {
   outline: none;
 }
@@ -123,16 +132,14 @@ textarea:focus-visible,
 [role="tab"]:focus-visible,
 [role="slider"]:focus-visible,
 [tabindex="0"]:focus-visible {
-  outline: 2px solid var(--gold-primary) !important;
+  outline: 2px solid #81b64c !important;
   outline-offset: 2px !important;
-  box-shadow: 0 0 0 3px rgba(200, 170, 110, 0.2) !important;
 }
 
 input, textarea {
   font-family: inherit;
 }
 
-/* Accessibility & Typography Utilities */
 .sr-only {
   position: absolute;
   width: 1px;
@@ -156,10 +163,10 @@ input, textarea {
   overflow: visible;
   clip: auto;
   white-space: normal;
-  background-color: var(--gold-primary);
-  color: #080a0f;
+  background-color: #81b64c;
+  color: #ffffff;
   font-weight: 700;
-  border-radius: var(--radius-sm);
+  border-radius: 6px;
   z-index: 100;
   box-shadow: var(--shadow-md);
 }
@@ -178,29 +185,29 @@ input, textarea {
   contain-intrinsic-size: 0 32px;
 }
 
-/* Precision Workstation Scrollbar */
+/* Chess.com Scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--bg-surface-1);
+  background: #21201d;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
+  background: #484541;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.28);
+  background: #5b5853;
 }
 
-/* Micro-Interactions (Discrete State Transitions Only) */
+/* Animations */
 @keyframes badgePop {
   0% {
-    transform: scale(0.9);
+    transform: scale(0.82);
     opacity: 0;
   }
   100% {
@@ -214,25 +221,16 @@ input, textarea {
     opacity: 1;
   }
   50% {
-    opacity: 0.35;
+    opacity: 0.4;
   }
 }
 
 @keyframes checkPulse {
   0%, 100% {
-    opacity: 0.95;
-  }
-  50% {
-    opacity: 0.6;
-  }
-}
-
-@keyframes lastMovePulse {
-  0%, 100% {
     opacity: 0.92;
   }
   50% {
-    opacity: 0.75;
+    opacity: 0.65;
   }
 }
 
@@ -249,20 +247,15 @@ input, textarea {
   animation: spin 1s linear infinite;
 }
 
-/* Chessboard Vector Piece Tactile Geometry */
+/* Chessboard Pieces */
 .chessboard-piece {
   width: 88%;
   height: 88%;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6));
-  transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.32));
+  transition: transform 0.1s ease;
   pointer-events: none;
 }
 
-.chessboard-piece:hover {
-  transform: scale(1.04);
-}
-
-/* Motion Preferences */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -270,13 +263,12 @@ input, textarea {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-
   .spin {
     animation: none !important;
   }
 }
 
-/* ── Mobile Optimization & Touch Ergonomics ── */
+/* Mobile Optimization */
 * {
   -webkit-tap-highlight-color: transparent;
 }
@@ -285,84 +277,132 @@ html, body {
   overscroll-behavior-y: none;
 }
 
-/* Prevent iOS Safari auto-zoom on form inputs */
 @media (max-width: 768px) {
   input, select, textarea {
     font-size: 16px !important;
   }
 }
 
-/* Workstation Grid Responsive Breakpoints */
-.workstation-main {
-  flex: 1;
-  display: grid;
-  grid-template-columns: minmax(320px, 1fr) minmax(320px, 440px);
-  gap: 24px;
-  padding: 24px;
-  max-width: 1440px;
-  margin: 0 auto;
-  width: 100%;
-}
-
-@media (max-width: 1024px) {
-  .workstation-main {
-    grid-template-columns: 1fr;
-    gap: 16px;
-    padding: 14px 12px;
-  }
-}
-
-@media (max-width: 640px) {
-  .workstation-main {
-    gap: 10px;
-    padding: 10px 8px calc(12px + env(safe-area-inset-bottom, 0px)) 8px;
-  }
-}
-
-/* Responsive Visibility Helpers */
-@media (max-width: 1024px) {
-  .desktop-bay {
-    display: none !important;
-  }
-}
-
-@media (min-width: 1025px) {
-  .mobile-bay-switcher {
-    display: none !important;
-  }
-}
-
-/* Touch Action on Interactive Board */
 .chessboard-container {
   touch-action: manipulation;
 }
 
-/* ── Responsive Navbar Ergonomics ── */
-@media (max-width: 900px) {
-  .chessley-wordmark-subtitle {
-    display: none !important;
-  }
+/* ── Chess.com 3-Column Application Shell ── */
+.chesscom-shell {
+  display: grid;
+  grid-template-columns: 152px minmax(0, 1fr) 420px;
+  min-height: 100vh;
+  width: 100%;
+  background-color: var(--bg-canvas);
 }
 
-@media (max-width: 720px) {
-  .navbar-header {
-    padding: 8px 10px !important;
-    gap: 6px !important;
+.chesscom-left-rail {
+  background-color: var(--bg-sidebar);
+  border-right: 1px solid #1b1a17;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 0;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  z-index: 40;
+}
+
+.chesscom-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 24px;
+  min-width: 0;
+  min-height: 100vh;
+}
+
+.chesscom-board-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: min(620px, calc(100vh - 130px));
+}
+
+.chesscom-right-sidebar {
+  background-color: var(--bg-sidebar);
+  border-left: 1px solid #1b1a17;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  position: sticky;
+  top: 0;
+  overflow: hidden;
+}
+
+/* Mobile Header hidden on desktop */
+.chesscom-mobile-header {
+  display: none;
+}
+
+.chesscom-mobile-panel {
+  display: none;
+}
+
+/* Compact medium desktop rail (1025px - 1240px) */
+@media (max-width: 1260px) and (min-width: 1025px) {
+  .chesscom-shell {
+    grid-template-columns: 68px minmax(0, 1fr) 380px;
+  }
+  .rail-label {
+    display: none !important;
   }
   .chessley-wordmark {
     display: none !important;
   }
-  .btn-label-desktop {
-    display: none !important;
-  }
-  .navbar-progressbar {
-    display: none !important;
-  }
-  .navbar-btn-import {
-    padding: 0 !important;
-    width: 38px !important;
-    height: 38px !important;
+  .rail-nav-btn {
     justify-content: center !important;
-    gap: 0 !important;
+    padding: 12px 0 !important;
+  }
+}
+
+/* Tablet & Mobile Stack (<= 1024px) */
+@media (max-width: 1024px) {
+  .chesscom-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+  .chesscom-left-rail {
+    display: none !important;
+  }
+  .chesscom-right-sidebar {
+    display: none !important;
+  }
+  .chesscom-mobile-header {
+    display: flex !important;
+  }
+  .chesscom-mobile-panel {
+    display: flex !important;
+    flex-direction: column;
+    width: 100%;
+    max-width: 640px;
+    gap: 10px;
+  }
+  .chesscom-stage {
+    min-height: auto;
+    padding: 10px 10px calc(16px + env(safe-area-inset-bottom, 0px)) 10px;
+    justify-content: flex-start;
+    gap: 10px;
+  }
+  .chesscom-board-stack {
+    max-width: 640px;
+  }
+}
+
+@media (max-width: 640px) {
+  .chessley-wordmark-subtitle {
+    display: none !important;
+  }
+  .mobile-btn-label {
+    display: none !important;
   }
 }

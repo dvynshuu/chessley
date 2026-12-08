@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Copy, Check, FileText, Code } from 'lucide-react';
 import { ChessGame, MoveAnalysis } from '../../chess/types';
 import { exportAnnotatedPgn } from '../../chess/PgnParser';
@@ -20,6 +20,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 }) => {
   const [copiedType, setCopiedType] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const annotatedPgn = exportAnnotatedPgn(game, analyses);
@@ -29,6 +38,68 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     navigator.clipboard.writeText(text);
     setCopiedType(type);
     setTimeout(() => setCopiedType(null), 2000);
+  };
+
+  const renderRow = (
+    title: string,
+    subtitle: string,
+    keyId: string,
+    payload: string,
+    icon: React.ReactNode,
+    ariaLabel: string
+  ) => {
+    const isCopied = copiedType === keyId;
+    return (
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '12px 14px',
+          backgroundColor: '#302e2b',
+          borderRadius: '6px',
+          border: '1px solid #3c3a37',
+          gap: '12px',
+        }}
+      >
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ fontSize: '14px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {icon}
+            {title}
+          </div>
+          <div
+            style={{
+              fontSize: '11px',
+              color: '#9e9c99',
+              marginTop: '2px',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {subtitle}
+          </div>
+        </div>
+        <button
+          type="button"
+          className="chesscom-btn-green"
+          aria-live="polite"
+          aria-label={ariaLabel}
+          onClick={() => copyToClipboard(payload, keyId)}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '5px',
+            padding: '7px 12px',
+            fontSize: '12px',
+            flexShrink: 0,
+          }}
+        >
+          {isCopied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+          {isCopied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+    );
   };
 
   return (
@@ -42,7 +113,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.75)',
+        backgroundColor: 'rgba(0, 0, 0, 0.7)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -53,31 +124,30 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       <div
         style={{
           width: '100%',
-          maxWidth: '600px',
+          maxWidth: '560px',
           maxHeight: '90vh',
-          backgroundColor: '#0f121a',
-          borderRadius: '12px',
-          border: '1px solid rgba(255, 255, 255, 0.1)',
+          backgroundColor: '#262421',
+          borderRadius: '8px',
+          border: '1px solid #3c3a37',
           display: 'flex',
           flexDirection: 'column',
-          boxShadow: '0 24px 64px -8px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.08)',
-          fontFamily: "'Inter', sans-serif",
-          color: '#f8fafc',
+          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.75)',
+          color: '#ffffff',
           overflowY: 'auto',
         }}
       >
-        {/* Header */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: '16px 20px',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+            padding: '14px 18px',
+            backgroundColor: '#21201d',
+            borderBottom: '1px solid #1b1a17',
           }}
         >
-          <h2 id="export-modal-title" className="text-balance" style={{ fontSize: '17px', fontWeight: 800, margin: 0 }}>
-            Export Analysis
+          <h2 id="export-modal-title" style={{ fontSize: '17px', fontWeight: 800, margin: 0 }}>
+            Share &amp; Export
           </h2>
           <button
             type="button"
@@ -86,228 +156,50 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             style={{
               background: 'none',
               border: 'none',
-              color: '#94a3b8',
+              color: '#9e9c99',
               cursor: 'pointer',
               padding: '6px',
-              borderRadius: '6px',
+              borderRadius: '4px',
               display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = '#1c2230';
-              e.currentTarget.style.color = '#ffffff';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = 'transparent';
-              e.currentTarget.style.color = '#94a3b8';
             }}
           >
             <X size={18} aria-hidden="true" />
           </button>
         </div>
 
-        {/* Content Options */}
-        <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          {/* Annotated PGN */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '12px 16px',
-              backgroundColor: '#151923',
-              borderRadius: '8px',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3)',
-            }}
-          >
-            <div>
-              <div style={{ fontSize: '14px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <FileText size={16} color="#10b981" aria-hidden="true" />
-                Annotated PGN
-              </div>
-              <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>
-                Includes Stockfish evaluations and classification comments
-              </div>
-            </div>
-            <button
-              type="button"
-              aria-live="polite"
-              aria-label="Copy annotated PGN to clipboard"
-              onClick={() => copyToClipboard(annotatedPgn, 'annotated')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '6px 12px',
-                backgroundColor: copiedType === 'annotated' ? '#10b981' : '#2563eb',
-                border: copiedType === 'annotated' ? '1px solid #10b981' : '1px solid #3b82f6',
-                borderRadius: '6px',
-                color: '#ffffff',
-                fontSize: '12px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3)',
-                transition: 'background-color 0.15s ease',
-              }}
-            >
-              {copiedType === 'annotated' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-              {copiedType === 'annotated' ? 'Copied' : 'Copy'}
-            </button>
-          </div>
-
-          {/* Original Raw PGN */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '12px 16px',
-              backgroundColor: '#151923',
-              borderRadius: '8px',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3)',
-            }}
-          >
-            <div>
-              <div style={{ fontSize: '14px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <FileText size={16} color="#c8aa6e" aria-hidden="true" />
-                Raw PGN
-              </div>
-              <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>
-                Standard original PGN text
-              </div>
-            </div>
-            <button
-              type="button"
-              aria-live="polite"
-              aria-label="Copy raw PGN to clipboard"
-              onClick={() => copyToClipboard(game.pgn, 'raw')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '6px 12px',
-                backgroundColor: copiedType === 'raw' ? '#10b981' : '#2563eb',
-                border: copiedType === 'raw' ? '1px solid #10b981' : '1px solid #3b82f6',
-                borderRadius: '6px',
-                color: '#ffffff',
-                fontSize: '12px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3)',
-                transition: 'background-color 0.15s ease',
-              }}
-            >
-              {copiedType === 'raw' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-              {copiedType === 'raw' ? 'Copied' : 'Copy'}
-            </button>
-          </div>
-
-          {/* JSON Analysis */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '12px 16px',
-              backgroundColor: '#151923',
-              borderRadius: '8px',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3)',
-            }}
-          >
-            <div>
-              <div style={{ fontSize: '14px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Code size={16} color="#94a3b8" aria-hidden="true" />
-                JSON Analysis Dump
-              </div>
-              <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>
-                Machine-readable metrics for every move
-              </div>
-            </div>
-            <button
-              type="button"
-              aria-live="polite"
-              aria-label="Copy JSON analysis to clipboard"
-              onClick={() => copyToClipboard(jsonExport, 'json')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '6px 12px',
-                backgroundColor: copiedType === 'json' ? '#10b981' : '#2563eb',
-                border: copiedType === 'json' ? '1px solid #10b981' : '1px solid #3b82f6',
-                borderRadius: '6px',
-                color: '#ffffff',
-                fontSize: '12px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3)',
-                transition: 'background-color 0.15s ease',
-              }}
-            >
-              {copiedType === 'json' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-              {copiedType === 'json' ? 'Copied' : 'Copy'}
-            </button>
-          </div>
-
-          {/* Current FEN */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '12px 16px',
-              backgroundColor: '#151923',
-              borderRadius: '8px',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3)',
-            }}
-          >
-            <div style={{ maxWidth: '75%', overflow: 'hidden' }}>
-              <div style={{ fontSize: '14px', fontWeight: 700 }}>Current FEN</div>
-              <div
-                className="tabular-nums"
-                style={{
-                  fontSize: '11px',
-                  fontFamily: "'JetBrains Mono', monospace",
-                  color: '#94a3b8',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  marginTop: '2px',
-                }}
-              >
-                {currentFen}
-              </div>
-            </div>
-            <button
-              type="button"
-              aria-live="polite"
-              aria-label="Copy current FEN to clipboard"
-              onClick={() => copyToClipboard(currentFen, 'fen')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '6px 12px',
-                backgroundColor: copiedType === 'fen' ? '#10b981' : '#2563eb',
-                border: copiedType === 'fen' ? '1px solid #10b981' : '1px solid #3b82f6',
-                borderRadius: '6px',
-                color: '#ffffff',
-                fontSize: '12px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3)',
-                transition: 'background-color 0.15s ease',
-              }}
-            >
-              {copiedType === 'fen' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-              {copiedType === 'fen' ? 'Copied' : 'Copy'}
-            </button>
-          </div>
+        <div style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          {renderRow(
+            'Annotated PGN',
+            'Includes Stockfish evaluations and move classification notes',
+            'annotated',
+            annotatedPgn,
+            <FileText size={16} color="#81b64c" aria-hidden="true" />,
+            'Copy annotated PGN to clipboard'
+          )}
+          {renderRow(
+            'Raw PGN',
+            'Original game moves and headers',
+            'raw',
+            game.pgn,
+            <FileText size={16} color="#f7c631" aria-hidden="true" />,
+            'Copy raw PGN to clipboard'
+          )}
+          {renderRow(
+            'JSON Analysis Dump',
+            'Full evaluation metrics for every ply',
+            'json',
+            jsonExport,
+            <Code size={16} color="#c3c2c0" aria-hidden="true" />,
+            'Copy JSON analysis to clipboard'
+          )}
+          {renderRow(
+            'Current FEN',
+            currentFen,
+            'fen',
+            currentFen,
+            <FileText size={16} color="#5c8bb0" aria-hidden="true" />,
+            'Copy current FEN to clipboard'
+          )}
         </div>
       </div>
     </div>

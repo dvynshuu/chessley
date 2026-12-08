@@ -1,6 +1,6 @@
 import { ChessGame, MoveAnalysis, GameSummary, MoveClassification } from '../chess/types';
 import { EngineAnalysisResult } from '../engine/stockfish/EngineTypes';
-import { evaluationToWinProbability, scoreLossToAccuracy } from '../chess/EvaluationUtils';
+import { evaluationToWinProbability, scoreLossToAccuracy, scoreToNumeric } from '../chess/EvaluationUtils';
 import { classifyMove } from '../chess/Classification';
 import { Chess } from 'chess.js';
 
@@ -47,8 +47,8 @@ export class GameAnalyzer {
     if (evalBefore.multiPvLines && evalBefore.multiPvLines.length >= 2) {
       const line1 = evalBefore.multiPvLines[0];
       const line2 = evalBefore.multiPvLines[1];
-      if (line1 && line2 && line1.score.type === 'cp' && line2.score.type === 'cp') {
-        pvGapCp = Math.abs(line1.score.value - line2.score.value);
+      if (line1 && line2) {
+        pvGapCp = Math.abs(scoreToNumeric(line1.score) - scoreToNumeric(line2.score));
       }
     }
 

@@ -4,8 +4,8 @@ import { EngineAnalysisResult } from '../engine/stockfish/EngineTypes';
 export class AnalysisCache {
   private static instance: AnalysisCache | null = null;
   private memoryLru = new Map<string, EngineAnalysisResult>();
-  private readonly MAX_MEMORY_ITEMS = 1000;
-  private readonly ENGINE_VERSION = 'sf19_v2';
+  private readonly MAX_MEMORY_ITEMS = 2000;
+  private readonly ENGINE_VERSION = 'sf19_v3';
 
   public static getInstance(): AnalysisCache {
     if (!AnalysisCache.instance) {
@@ -14,69 +14,118 @@ export class AnalysisCache {
     return AnalysisCache.instance;
   }
 
-  private makeKey(fen: string): string {
-    // Normalize FEN to 4 positional components (board, active, castling, en-passant) for transposition hits
+  public static normalizeFenKey(fen: string): string {
     const tokens = fen.trim().split(/\s+/);
-    const normalized = tokens.length >= 4 ? tokens.slice(0, 4).join(' ') : fen;
-    return `${this.ENGINE_VERSION}_${normalized}`;
+    return tokens.length >= 4 ? tokens.slice(0, 4).join(' ') : fen.trim();
   }
 
-  public async get(fen: string, minDepth: number, minMultiPv = 1): Promise<EngineAnalysisResult | null> {
+  private makeKey(fen: string): string {
+    return `${this.ENGINE_VERSION}_${AnalysisCache.normalizeFenKey(fen)}`;
+  }
+
+  private isSatisfied(
+    cached: EngineAnalysisResult,
+    minDepth: number,
+    minMultiPv: number
+  ): boolean {
+    const actualDepth = cached.depth || 0;
+    const requestedDepth = cached.requestedDepth || 0;
+    const depthOk =
+      actualDepth >= minDepth ||
+      (requestedDepth >= minDepth && actualDepth >= Math.min(15, minDepth));
+
+    const multiPvCount = cached.multiPvLines?.length || 1;
+    const isTerminal = cached.depth >= 99 || cached.bestMove === '';
+    const multiPvOk = isTerminal || multiPvCount >= minMultiPv;
+
+    return depthOk && multiPvOk;
+  }
+
+  /**
+   * Synchronous O(1) memory LRU lookup for 0ms UI navigation.
+   */
+  public getSync(
+    fen: string,
+    minDepth: number,
+    minMultiPv = 1
+  ): EngineAnalysisResult | null {
     const key = this.makeKey(fen);
+    const cached = this.memoryLru.get(key);
+    if (!cached) return null;
 
-    // 1. Check in-memory LRU
-    if (this.memoryLru.has(key)) {
-      const cached = this.memoryLru.get(key)!;
-      const depthOk = (cached.depth || 0) >= minDepth;
-      const multiPvOk = (cached.multiPvLines?.length || 1) >= minMultiPv;
-
-      if (depthOk && multiPvOk) {
-        // Refresh LRU order
-        this.memoryLru.delete(key);
-        this.memoryLru.set(key, cached);
-        return cached;
-      }
+    if (this.isSatisfied(cached, minDepth, minMultiPv)) {
+      this.memoryLru.delete(key);
+      this.memoryLru.set(key, cached);
+      return cached;
     }
+    return null;
+  }
 
-    // 2. Check IndexedDB persistent store
+  /**
+   * Returns any cached evaluation in memory regardless of depth for instant preview.
+   */
+  public getBestAvailableSync(fen: string): EngineAnalysisResult | null {
+    const key = this.makeKey(fen);
+    return this.memoryLru.get(key) || null;
+  }
+
+  public async get(
+    fen: string,
+    minDepth: number,
+    minMultiPv = 1
+  ): Promise<EngineAnalysisResult | null> {
+    const syncHit = this.getSync(fen, minDepth, minMultiPv);
+    if (syncHit) return syncHit;
+
+    const key = this.makeKey(fen);
     try {
       const stored = await idbGet<EngineAnalysisResult>(key);
-      if (stored) {
-        const depthOk = (stored.depth || 0) >= minDepth;
-        const multiPvOk = (stored.multiPvLines?.length || 1) >= minMultiPv;
-
-        if (depthOk && multiPvOk) {
-          this.addToMemory(key, stored);
-          return stored;
-        }
+      if (stored && this.isSatisfied(stored, minDepth, minMultiPv)) {
+        this.addToMemory(key, stored);
+        return stored;
       }
     } catch {
-      // Ignore IDB errors in incognito or restricted environments
+      // Ignore IDB errors in restricted environments
     }
 
     return null;
   }
 
-  public async set(fen: string, depth: number, result: EngineAnalysisResult): Promise<void> {
+  public async set(
+    fen: string,
+    requestedDepth: number,
+    result: EngineAnalysisResult
+  ): Promise<void> {
     const key = this.makeKey(fen);
+    const toStore: EngineAnalysisResult =
+      result.requestedDepth !== undefined
+        ? result
+        : { ...result, requestedDepth };
 
-    // Do not overwrite higher depth calculation with lower depth
     const existing = this.memoryLru.get(key);
-    if (existing && existing.depth > depth && existing.multiPvLines.length >= result.multiPvLines.length) {
-      return;
+    if (existing) {
+      const existingMultiPv = existing.multiPvLines?.length || 1;
+      const incomingMultiPv = toStore.multiPvLines?.length || 1;
+      const existingRank = existing.depth * 10 + existingMultiPv;
+      const incomingRank = toStore.depth * 10 + incomingMultiPv;
+      if (existingRank > incomingRank && existing.depth > requestedDepth) {
+        return;
+      }
     }
 
-    this.addToMemory(key, result);
+    this.addToMemory(key, toStore);
 
     try {
-      await idbSet(key, result);
+      await idbSet(key, toStore);
     } catch {
       // Fallback gracefully if IDB quota exceeded
     }
   }
 
   private addToMemory(key: string, result: EngineAnalysisResult): void {
-    if (this.memoryLru.size >= this.MAX_MEMORY_ITEMS) {
+    if (this.memoryLru.has(key)) {
+      this.memoryLru.delete(key);
+    } else if (this.memoryLru.size >= this.MAX_MEMORY_ITEMS) {
       const oldestKey = this.memoryLru.keys().next().value;
       if (oldestKey) {
         this.memoryLru.delete(oldestKey);
