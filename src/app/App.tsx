@@ -148,7 +148,10 @@ export const App: React.FC = () => {
     return null;
   }, [isExploring, analysisStatus, currentPly, game.moves.length, model]);
 
-  // Dedicated interactive engine evaluation
+  const analysisStatusRef = useRef(analysisStatus);
+  analysisStatusRef.current = analysisStatus;
+
+  // Dedicated interactive engine evaluation (do not re-trigger on analysisStatus transitions)
   useEffect(() => {
     const syncHit = AnalysisCache.getInstance().getSync(currentFen, depth, multiPv);
     if (syncHit) {
@@ -156,7 +159,7 @@ export const App: React.FC = () => {
       return;
     }
 
-    const delay = analysisStatus === 'analyzing' ? 140 : 40;
+    const delay = analysisStatusRef.current === 'analyzing' ? 180 : 110;
     const timer = setTimeout(() => {
       void evaluateCurrentPosition(currentFen, depth, multiPv, nextFenToPrefetch);
     }, delay);
@@ -166,7 +169,6 @@ export const App: React.FC = () => {
     currentFen,
     depth,
     multiPv,
-    analysisStatus,
     nextFenToPrefetch,
     evaluateCurrentPosition,
   ]);
@@ -346,19 +348,39 @@ export const App: React.FC = () => {
     null;
 
   const activeScore = useMemo(() => {
+    const reviewedScore =
+      !isExploring && currentPly === 0
+        ? nextMoveAnalysis?.bestScoreBefore || null
+        : currentMoveAnalysis?.playedScoreAfter || null;
+    const reviewedDepth =
+      !isExploring && currentPly === 0
+        ? nextMoveAnalysis?.depth || 0
+        : currentMoveAnalysis?.depth || 0;
+
+    const liveDepth = currentInteractiveInfo?.depth || currentInteractiveResult?.depth || 0;
+
+    // Anchor to Game Review score whenever live search hasn't exceeded its depth
+    if (reviewedScore && reviewedDepth > 0 && liveDepth <= reviewedDepth) {
+      return reviewedScore;
+    }
+
     if (currentInteractiveInfo?.score) {
       return normalizeToWhitePerspective(currentInteractiveInfo.score, sideToMove);
     }
     if (currentInteractiveResult?.normalizedScore) {
       return currentInteractiveResult.normalizedScore;
     }
-    if (currentPly === 0 && !isExploring) {
-      return nextMoveAnalysis?.bestScoreBefore || null;
+
+    const syncCached = AnalysisCache.getInstance().getBestAvailableSync(currentFen);
+    if (syncCached?.normalizedScore) {
+      return syncCached.normalizedScore;
     }
-    return currentMoveAnalysis?.playedScoreAfter || null;
+
+    return reviewedScore;
   }, [
     currentInteractiveInfo,
     currentInteractiveResult,
+    currentFen,
     currentPly,
     isExploring,
     nextMoveAnalysis,
@@ -454,6 +476,7 @@ export const App: React.FC = () => {
 
   const enginePanelProps = {
     currentFen,
+    activeScore,
     interactiveResult: currentInteractiveResult,
     interactiveInfo: currentInteractiveInfo,
     interactiveMultiPvLines: currentMultiPvLines,

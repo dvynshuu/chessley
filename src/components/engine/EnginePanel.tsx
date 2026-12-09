@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Cpu, Eye, RotateCcw } from 'lucide-react';
 import { EngineAnalysisResult, EngineInfo, EngineMode } from '../../engine/stockfish/EngineTypes';
-import { MoveAnalysis, PieceColor } from '../../chess/types';
+import { EngineScore, MoveAnalysis, PieceColor } from '../../chess/types';
 import { CLASSIFICATION_META, generateCoachComment } from '../../chess/Classification';
 import { ClassificationIcon } from '../chessboard/ClassificationIcon';
 import {
@@ -12,6 +12,7 @@ import {
 
 interface EnginePanelProps {
   currentFen: string;
+  activeScore?: EngineScore | null;
   interactiveResult: EngineAnalysisResult | null;
   interactiveInfo: EngineInfo | null;
   interactiveMultiPvLines: EngineInfo[];
@@ -33,6 +34,7 @@ interface EnginePanelProps {
 
 export const EnginePanel: React.FC<EnginePanelProps> = ({
   currentFen,
+  activeScore,
   interactiveResult,
   interactiveInfo,
   interactiveMultiPvLines,
@@ -70,6 +72,9 @@ export const EnginePanel: React.FC<EnginePanelProps> = ({
   const nps = interactiveInfo?.nps || interactiveResult?.nps || 0;
 
   const liveScore = useMemo(() => {
+    if (activeScore) {
+      return activeScore;
+    }
     if (interactiveInfo?.score) {
       return normalizeToWhitePerspective(interactiveInfo.score, sideToMove);
     }
@@ -83,7 +88,7 @@ export const EnginePanel: React.FC<EnginePanelProps> = ({
       return nextMoveAnalysis.bestScoreBefore;
     }
     return { type: 'cp' as const, value: 0 };
-  }, [interactiveInfo, interactiveResult, currentMoveAnalysis, nextMoveAnalysis, sideToMove]);
+  }, [activeScore, interactiveInfo, interactiveResult, currentMoveAnalysis, nextMoveAnalysis, sideToMove]);
 
   const formattedLines = useMemo(() => {
     const rawLines: EngineInfo[] =

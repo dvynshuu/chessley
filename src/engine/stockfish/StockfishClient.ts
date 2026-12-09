@@ -401,6 +401,8 @@ export class StockfishClient {
       const fallbackMultiPvLines = new Map<number, EngineInfo>();
       let topInfo: EngineInfo | null = null;
       let lastInfoEmitAt = 0;
+      let lastMultiPvEmitAt = 0;
+      const minLiveDisplayDepth = Math.min(10, targetDepth);
 
       const buildSortedLines = (): EngineInfo[] => {
         const merged = new Map<number, EngineInfo>();
@@ -444,20 +446,38 @@ export class StockfishClient {
               exactMultiPvLines.set(info.multipv, info);
             }
 
+            // Only emit exact (non-bound) scores to live UI to avoid aspiration fail-high/low spikes.
+            // Skip noisy shallow depths (< 10) unless forced mate or reaching targetDepth.
+            const isDisplayEligible =
+              !info.isBound &&
+              (info.depth >= minLiveDisplayDepth ||
+                info.depth >= targetDepth ||
+                info.score.type === 'mate');
+
             if (info.multipv === 1 && (!info.isBound || !topInfo || info.depth > topInfo.depth)) {
-              topInfo = info;
-              const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-              if (now - lastInfoEmitAt >= 35 || info.depth >= targetDepth) {
-                lastInfoEmitAt = now;
-                options.onInfo?.(info);
-                if (options.onMultiPvUpdate) {
-                  options.onMultiPvUpdate(buildSortedLines());
+              if (!info.isBound || !topInfo) {
+                topInfo = info;
+              }
+              if (isDisplayEligible) {
+                const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+                if (now - lastInfoEmitAt >= 250 || info.depth >= targetDepth || info.score.type === 'mate') {
+                  lastInfoEmitAt = now;
+                  options.onInfo?.(info);
+                  if (options.onMultiPvUpdate) {
+                    lastMultiPvEmitAt = now;
+                    options.onMultiPvUpdate(buildSortedLines());
+                  }
                 }
               }
-            } else if (options.onMultiPvUpdate && !info.isBound && info.multipv <= targetMultiPv) {
+            } else if (
+              options.onMultiPvUpdate &&
+              !info.isBound &&
+              info.multipv <= targetMultiPv &&
+              info.depth >= minLiveDisplayDepth
+            ) {
               const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-              if (now - lastInfoEmitAt >= 45) {
-                lastInfoEmitAt = now;
+              if (now - lastMultiPvEmitAt >= 250) {
+                lastMultiPvEmitAt = now;
                 options.onMultiPvUpdate(buildSortedLines());
               }
             }

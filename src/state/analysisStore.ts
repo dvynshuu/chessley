@@ -192,9 +192,10 @@ export const useAnalysisStore = create<AnalysisState>((set) => ({
       return;
     }
 
-    // 2. Instant cached preview while engine deepens (prevents eval bar depth-1 jitter)
+    // 2. Instant cached preview while engine deepens (prevents eval bar depth regression)
     const syncPreview = cache.getBestAvailableSync(fen);
-    const previewDepthFloor = syncPreview ? Math.min(8, syncPreview.depth) : 0;
+    const previewDepthFloor = syncPreview ? syncPreview.depth : 0;
+    const multiPvFloor = syncPreview ? Math.min(10, syncPreview.depth) : 0;
 
     if (syncPreview) {
       set({
@@ -236,7 +237,7 @@ export const useAnalysisStore = create<AnalysisState>((set) => ({
         multiPv,
         onInfo: (info) => {
           if (token !== interactiveEvalToken) return;
-          // Hold deeper cached preview score until live search surpasses shallow noise
+          // Hold deeper cached preview score until live search reaches >= preview depth
           if (previewDepthFloor > 0 && info.depth < previewDepthFloor) {
             return;
           }
@@ -249,7 +250,7 @@ export const useAnalysisStore = create<AnalysisState>((set) => ({
         onMultiPvUpdate: (lines) => {
           if (token !== interactiveEvalToken) return;
           const leadDepth = lines[0]?.depth || 0;
-          if (previewDepthFloor > 0 && leadDepth < previewDepthFloor) {
+          if (multiPvFloor > 0 && leadDepth < multiPvFloor) {
             return;
           }
           set({
@@ -263,9 +264,26 @@ export const useAnalysisStore = create<AnalysisState>((set) => ({
 
       void cache.set(fen, depth, result);
 
+      // Never downgrade the headline evaluation if a deeper cached result already exists
+      const keepPreviewScore = Boolean(syncPreview && syncPreview.depth > result.depth);
+      const settledInfo =
+        keepPreviewScore && syncPreview?.multiPvLines[0]
+          ? syncPreview.multiPvLines[0]
+          : result.multiPvLines[0] || null;
+      const settledResult =
+        keepPreviewScore && syncPreview
+          ? {
+              ...result,
+              depth: syncPreview.depth,
+              score: syncPreview.score,
+              normalizedScore: syncPreview.normalizedScore,
+              bestMove: syncPreview.bestMove || result.bestMove,
+            }
+          : result;
+
       set({
-        interactiveResult: result,
-        interactiveInfo: result.multiPvLines[0] || null,
+        interactiveResult: settledResult,
+        interactiveInfo: settledInfo,
         interactiveInfoFen: fen,
         interactiveMultiPvLines: result.multiPvLines,
         isInteractiveEvaluating: false,
