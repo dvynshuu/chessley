@@ -9,19 +9,21 @@ interface GameState {
   orientation: PieceColor;
   model: ChessGameModel;
 
-  // Lightweight non-destructive exploration branch ("what-if" lines on board)
+  // Non-destructive exploration branch ("what-if" lines on board)
   explorationMoves: ChessMove[];
-  explorationAnchorPly: number | null;
 
   // Actions
-  loadGame: (pgnOrGame: string | ChessGame, source?: 'chesscom' | 'pgn' | 'manual') => void;
+  loadGame: (
+    pgnOrGame: string | ChessGame,
+    source?: 'chesscom' | 'pgn' | 'manual',
+    initialOrientation?: PieceColor
+  ) => void;
   setCurrentPly: (ply: number) => void;
   nextMove: () => void;
   prevMove: () => void;
   firstMove: () => void;
   lastMove: () => void;
   flipBoard: () => void;
-  setOrientation: (color: PieceColor) => void;
   playBoardMove: (from: string, to: string, promotion?: string) => void;
   exitExploration: () => void;
 }
@@ -34,9 +36,8 @@ export const useGameStore = create<GameState>((set, get) => ({
   orientation: 'w',
   model: defaultModel,
   explorationMoves: [],
-  explorationAnchorPly: null,
 
-  loadGame: (pgnOrGame, source = 'pgn') => {
+  loadGame: (pgnOrGame, source = 'pgn', initialOrientation = 'w') => {
     const model = new ChessGameModel(
       typeof pgnOrGame === 'string'
         ? ChessGameModel.parsePgn(pgnOrGame, source)
@@ -46,9 +47,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       game: model.game,
       model,
       currentPly: 0,
-      orientation: 'w',
+      orientation: initialOrientation,
       explorationMoves: [],
-      explorationAnchorPly: null,
     });
   },
 
@@ -58,7 +58,6 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({
       currentPly: clamped,
       explorationMoves: [],
-      explorationAnchorPly: null,
     });
   },
 
@@ -73,12 +72,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   prevMove: () => {
     const { currentPly, explorationMoves } = get();
     if (explorationMoves.length > 0) {
-      // Step back one exploratory move, or exit exploration cleanly
-      if (explorationMoves.length === 1) {
-        set({ explorationMoves: [], explorationAnchorPly: null });
-      } else {
-        set({ explorationMoves: explorationMoves.slice(0, -1) });
-      }
+      set({ explorationMoves: explorationMoves.slice(0, -1) });
       return;
     }
     if (currentPly > 0) {
@@ -87,24 +81,20 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   firstMove: () => {
-    set({ currentPly: 0, explorationMoves: [], explorationAnchorPly: null });
+    set({ currentPly: 0, explorationMoves: [] });
   },
 
   lastMove: () => {
     const total = get().game.moves.length;
-    set({ currentPly: total, explorationMoves: [], explorationAnchorPly: null });
+    set({ currentPly: total, explorationMoves: [] });
   },
 
   flipBoard: () => {
     set((state) => ({ orientation: state.orientation === 'w' ? 'b' : 'w' }));
   },
 
-  setOrientation: (orientation: PieceColor) => {
-    set({ orientation });
-  },
-
   playBoardMove: (from: string, to: string, promotion?: string) => {
-    const { currentPly, game, model, explorationMoves, explorationAnchorPly } = get();
+    const { currentPly, game, model, explorationMoves } = get();
 
     // If not exploring and move matches the next actual game move, advance along main line
     if (explorationMoves.length === 0) {
@@ -112,14 +102,14 @@ export const useGameStore = create<GameState>((set, get) => ({
       if (nextGameMove) {
         const playedUci = `${from}${to}${promotion || ''}`.toLowerCase();
         const expectedUci = nextGameMove.uci.toLowerCase();
-        if (playedUci === expectedUci || `${from}${to}` === expectedUci.slice(0, 4)) {
+        if (playedUci === expectedUci || (!nextGameMove.promotion && `${from}${to}` === expectedUci.slice(0, 4))) {
           set({ currentPly: currentPly + 1 });
           return;
         }
       }
     }
 
-    // Otherwise execute move on exploration branch
+    // Execute move on exploration branch
     const baseFen =
       explorationMoves.length > 0
         ? explorationMoves[explorationMoves.length - 1].fenAfter
@@ -134,9 +124,9 @@ export const useGameStore = create<GameState>((set, get) => ({
       });
       if (!m) return;
 
-      const anchor = explorationAnchorPly ?? currentPly;
-      const ply = anchor + explorationMoves.length + 1;
-      const moveNum = Math.floor((ply - 1) / 2) + 1;
+      const fenParts = baseFen.split(' ');
+      const moveNum = parseInt(fenParts[5] || '1', 10) || 1;
+      const ply = currentPly + explorationMoves.length + 1;
 
       const exploredMove: ChessMove = {
         ply,
@@ -154,7 +144,6 @@ export const useGameStore = create<GameState>((set, get) => ({
       };
 
       set({
-        explorationAnchorPly: anchor,
         explorationMoves: [...explorationMoves, exploredMove],
       });
     } catch {
@@ -163,6 +152,6 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   exitExploration: () => {
-    set({ explorationMoves: [], explorationAnchorPly: null });
+    set({ explorationMoves: [] });
   },
 }));

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import {
   ChevronFirst,
   ChevronLast,
@@ -14,6 +14,8 @@ import {
 interface BoardControlsProps {
   currentPly: number;
   totalPlies: number;
+  isPlaying: boolean;
+  onTogglePlay: () => void;
   onFirst: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -21,13 +23,14 @@ interface BoardControlsProps {
   onFlipBoard?: () => void;
   onOpenExport?: () => void;
   onOpenSettings?: () => void;
-  autoplayIntervalMs?: number;
   compact?: boolean;
 }
 
 export const BoardControls: React.FC<BoardControlsProps> = ({
   currentPly,
   totalPlies,
+  isPlaying,
+  onTogglePlay,
   onFirst,
   onPrev,
   onNext,
@@ -35,52 +38,8 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
   onFlipBoard,
   onOpenExport,
   onOpenSettings,
-  autoplayIntervalMs = 800,
   compact = false,
 }) => {
-  const [isPlaying, setIsPlaying] = useState(false);
-
-  useEffect(() => {
-    if (!isPlaying) return;
-    if (currentPly >= totalPlies) {
-      setIsPlaying(false);
-      return;
-    }
-    const timer = setInterval(() => {
-      onNext();
-    }, autoplayIntervalMs);
-    return () => clearInterval(timer);
-  }, [isPlaying, currentPly, totalPlies, onNext, autoplayIntervalMs]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
-        return;
-      }
-
-      if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        onPrev();
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        onNext();
-      } else if (e.key === 'Home') {
-        e.preventDefault();
-        onFirst();
-      } else if (e.key === 'End') {
-        e.preventDefault();
-        onLast();
-      } else if (e.key === ' ') {
-        e.preventDefault();
-        setIsPlaying((p) => !p);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onPrev, onNext, onFirst, onLast]);
-
   const navBtnStyle = (disabled: boolean): React.CSSProperties => ({
     flex: 1,
     height: compact ? '38px' : '40px',
@@ -111,7 +70,7 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
         <button
           type="button"
           onClick={onFlipBoard}
-          title="Flip Board"
+          title="Flip Board (F)"
           aria-label="Flip board"
           style={{
             width: '38px',
@@ -175,24 +134,30 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
 
       <button
         type="button"
-        onClick={() => setIsPlaying((p) => !p)}
+        onClick={onTogglePlay}
+        disabled={totalPlies === 0}
         title="Play / Pause (Space)"
         aria-label={isPlaying ? 'Pause autoplay (Space)' : 'Start autoplay (Space)'}
         style={{
           flex: 1.15,
           height: compact ? '38px' : '40px',
-          backgroundColor: isPlaying ? '#ffa459' : '#81b64c',
+          backgroundColor: totalPlies === 0 ? '#363431' : isPlaying ? '#ffa459' : '#81b64c',
           border: 'none',
           borderRadius: '5px',
-          color: '#ffffff',
-          cursor: 'pointer',
+          color: totalPlies === 0 ? '#62605d' : '#ffffff',
+          cursor: totalPlies === 0 ? 'default' : 'pointer',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          boxShadow: isPlaying ? '0 2px 0 #b86724' : '0 2px 0 #45753c',
+          boxShadow:
+            totalPlies === 0 ? 'none' : isPlaying ? '0 2px 0 #b86724' : '0 2px 0 #45753c',
         }}
       >
-        {isPlaying ? <Pause size={17} aria-hidden="true" /> : <Play size={17} fill="#ffffff" aria-hidden="true" />}
+        {isPlaying ? (
+          <Pause size={17} aria-hidden="true" />
+        ) : (
+          <Play size={17} fill={totalPlies === 0 ? '#62605d' : '#ffffff'} aria-hidden="true" />
+        )}
       </button>
 
       <button

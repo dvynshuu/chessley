@@ -55,8 +55,6 @@ export function scoreToNumeric(score: EngineScore): number {
   if (score.type === 'cp') {
     return score.value;
   }
-  // For mate: M1 is better than M2, -M1 is worse than -M2.
-  // M0 is checkmate (+30000), -M0 is getting checkmated (-30000).
   const isNeg = isNegativeScore(score);
   const sign = isNeg ? -1 : 1;
   const distance = Math.abs(score.value);
@@ -73,8 +71,6 @@ export function compareScores(a: EngineScore, b: EngineScore): number {
 
 /**
  * Formats a score for display.
- * @param score Engine score (already normalized or in player perspective)
- * @param perspective If specified, ensures score is displayed from this perspective
  */
 export function formatScore(score: EngineScore, perspective: PieceColor = 'w'): string {
   const displayScore = perspective === 'w' ? score : toPlayerPerspective(score, 'b');
@@ -92,15 +88,12 @@ export function formatScore(score: EngineScore, perspective: PieceColor = 'w'): 
   if (Math.abs(cp) < 0.005) {
     return '0.0';
   }
-  return (cp > 0 ? `+${cp.toFixed(1)}` : cp.toFixed(1));
+  return cp > 0 ? `+${cp.toFixed(1)}` : cp.toFixed(1);
 }
 
 /**
- * Converts a centipawn score to Win Probability (0 to 100) using the standard Lichess sigmoid model.
+ * Converts a centipawn score to Win Probability (0 to 100) using the standard Lichess/Chess.com sigmoid model.
  * WP(cp) = 100 / (1 + exp(-0.00368208 * cp))
- *
- * @param whiteScore Score in White's perspective
- * @param player Perspective to calculate win probability for ('w' or 'b')
  */
 export function evaluationToWinProbability(whiteScore: EngineScore, player: PieceColor = 'w'): number {
   const score = player === 'w' ? whiteScore : toPlayerPerspective(whiteScore, 'b');
@@ -108,15 +101,12 @@ export function evaluationToWinProbability(whiteScore: EngineScore, player: Piec
   if (score.type === 'mate') {
     const isNeg = isNegativeScore(score);
     if (!isNeg) {
-      // Winning mate: between 99.0% and 100% depending on distance
       return Math.max(99.0, 100 - Math.min(Math.abs(score.value) * 0.15, 1.0));
     } else {
-      // Losing mate: between 0.0% and 1.0%
       return Math.min(1.0, Math.max(0.0, Math.abs(score.value) * 0.15));
     }
   }
 
-  // Sigmoid formula
   const cp = score.value;
   const wp = 100 / (1 + Math.exp(-0.00368208 * cp));
   return Math.max(0, Math.min(100, wp));
@@ -124,8 +114,6 @@ export function evaluationToWinProbability(whiteScore: EngineScore, player: Piec
 
 /**
  * Calculates move accuracy (0% to 100%) from win probability loss.
- * Uses the mathematically validated CAPS exponential curve:
- * Accuracy = 103.1668 * exp(-0.04354 * loss) - 3.1668
  */
 export function scoreLossToAccuracy(winProbBefore: number, winProbAfter: number): {
   winProbLoss: number;
@@ -153,16 +141,62 @@ export function getEvaluationBarPercentage(whiteScore: EngineScore): number {
     const isNeg = isNegativeScore(whiteScore);
     return isNeg ? 2 : 98;
   }
-  // Clamp between -1000cp and +1000cp with non-linear ease for visual clarity
   const cp = Math.max(-1000, Math.min(1000, whiteScore.value));
-  // Sigmoid mapped to [5, 95] percent range so bar is always visible
   const sigmoid = 1 / (1 + Math.exp(-0.004 * cp));
   return 5 + sigmoid * 90;
 }
 
 /**
- * Converts a UCI move list (e.g. ["e2e4", "e7e5", "g1f3"]) starting from a FEN
- * into human-readable SAN notation with move numbers (e.g. ["1. e4", "e5", "2. Nf3"]).
+ * Computes captured pieces and net material balance from a FEN string for PlayerHeader display.
+ */
+export function getMaterialInfoFromFen(fen: string): {
+  capturedByWhite: string[]; // black pieces captured
+  capturedByBlack: string[]; // white pieces captured
+  whiteAdvantage: number; // > 0 means White ahead, < 0 means Black ahead
+} {
+  const placement = fen.split(' ')[0] || '';
+  const initialCounts: Record<string, number> = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+  const values: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+  const order = ['q', 'r', 'b', 'n', 'p'] as const;
+
+  const whiteOnBoard: Record<string, number> = { p: 0, n: 0, b: 0, r: 0, q: 0 };
+  const blackOnBoard: Record<string, number> = { p: 0, n: 0, b: 0, r: 0, q: 0 };
+
+  for (const ch of placement) {
+    const lower = ch.toLowerCase();
+    if (!(lower in initialCounts)) continue;
+    if (ch >= 'A' && ch <= 'Z') {
+      whiteOnBoard[lower]++;
+    } else {
+      blackOnBoard[lower]++;
+    }
+  }
+
+  const capturedByWhite: string[] = [];
+  const capturedByBlack: string[] = [];
+  let whitePts = 0;
+  let blackPts = 0;
+
+  for (const piece of order) {
+    whitePts += whiteOnBoard[piece] * values[piece];
+    blackPts += blackOnBoard[piece] * values[piece];
+
+    const blackMissing = Math.max(0, initialCounts[piece] - blackOnBoard[piece]);
+    for (let i = 0; i < blackMissing; i++) capturedByWhite.push(piece);
+
+    const whiteMissing = Math.max(0, initialCounts[piece] - whiteOnBoard[piece]);
+    for (let i = 0; i < whiteMissing; i++) capturedByBlack.push(piece);
+  }
+
+  return {
+    capturedByWhite,
+    capturedByBlack,
+    whiteAdvantage: whitePts - blackPts,
+  };
+}
+
+/**
+ * Converts a UCI move list starting from a FEN into human-readable SAN notation with move numbers.
  */
 export function formatUciPvToSan(
   fen: string,

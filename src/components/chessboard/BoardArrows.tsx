@@ -41,7 +41,7 @@ export const BoardArrows: React.FC<BoardArrowsProps> = ({ arrows, orientation })
         width: '100%',
         height: '100%',
         pointerEvents: 'none',
-        zIndex: 10,
+        zIndex: 12,
       }}
     >
       <defs>
@@ -49,13 +49,13 @@ export const BoardArrows: React.FC<BoardArrowsProps> = ({ arrows, orientation })
           <marker
             key={`marker_${i}`}
             id={`arrowhead_${i}`}
-            markerWidth="4.6"
-            markerHeight="4.6"
-            refX="2.7"
-            refY="2.3"
+            markerWidth="4.4"
+            markerHeight="4.4"
+            refX="2.6"
+            refY="2.2"
             orient="auto"
           >
-            <polygon points="0 0.6, 4.2 2.3, 0 4.0" fill={arr.color} />
+            <polygon points="0 0.5, 4.0 2.2, 0 3.9" fill={arr.color} />
           </marker>
         ))}
       </defs>
@@ -70,7 +70,7 @@ export const BoardArrows: React.FC<BoardArrowsProps> = ({ arrows, orientation })
         const dist = Math.sqrt(dx * dx + dy * dy);
         if (dist === 0) return null;
 
-        const shorten = 3.8;
+        const shorten = 3.6;
         const endX = p2.x - (dx / dist) * shorten;
         const endY = p2.y - (dy / dist) * shorten;
 
@@ -82,7 +82,7 @@ export const BoardArrows: React.FC<BoardArrowsProps> = ({ arrows, orientation })
               x2={endX}
               y2={endY}
               stroke={arr.color}
-              strokeWidth={arr.width ?? 3.2}
+              strokeWidth={arr.width ?? 3.1}
               strokeLinecap="round"
               markerEnd={`url(#arrowhead_${i})`}
             />

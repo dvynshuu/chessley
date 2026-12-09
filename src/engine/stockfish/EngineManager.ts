@@ -10,10 +10,8 @@ import {
 export class EngineManager {
   private static instance: EngineManager | null = null;
 
-  // Dedicated multi-threaded client for zero-contention live UI exploration
   private interactiveClient: StockfishClient;
 
-  // Background worker pool for parallel whole-game analysis
   private backgroundPool: StockfishClient[] = [];
   private poolSize: number;
   private idleWorkers: StockfishClient[] = [];
@@ -47,7 +45,6 @@ export class EngineManager {
       maxHashMb: isLowMemory ? 48 : 96,
     });
 
-    // At least 2 background workers, up to 4 on >= 8 core machines
     this.poolSize = Math.min(4, Math.max(2, Math.floor(cores / 2)));
     const bgMaxHash = isLowMemory ? 24 : 48;
     for (let i = 0; i < this.poolSize; i++) {
@@ -110,10 +107,6 @@ export class EngineManager {
     return this.poolInitPromise;
   }
 
-  public async initialize(): Promise<void> {
-    await Promise.all([this.ensureInteractiveReady(), this.ensurePoolReady()]);
-  }
-
   public async setMode(mode: EngineMode, customConfig?: Partial<EngineConfig>): Promise<void> {
     const base = ENGINE_PRESETS[mode];
     this.currentConfig = {
@@ -157,10 +150,6 @@ export class EngineManager {
     }
   }
 
-  /**
-   * Analyzes a position interactively on the dedicated multi-threaded worker.
-   * Cancels any active interactive search or background prefetch immediately.
-   */
   public async analyzeInteractive(
     fen: string,
     options: {
@@ -202,9 +191,6 @@ export class EngineManager {
     }
   }
 
-  /**
-   * Low-priority speculative pre-evaluation for the next ply when interactive worker is idle.
-   */
   public async prefetchInteractive(
     fen: string,
     options: { depth?: number; timeMs?: number; multiPv?: number } = {}
@@ -328,30 +314,5 @@ export class EngineManager {
       this.activeInteractiveAbortController = null;
     }
     this.interactiveClient.stop().catch(() => {});
-  }
-
-  public stopBackground(): void {
-    for (const worker of this.backgroundPool) {
-      worker.stop().catch(() => {});
-    }
-    this.waitQueue = [];
-  }
-
-  public stop(): void {
-    this.stopInteractive();
-    this.stopBackground();
-  }
-
-  public destroy(): void {
-    this.stop();
-    this.interactiveClient.destroy();
-    for (const worker of this.backgroundPool) {
-      worker.destroy();
-    }
-    this.backgroundPool = [];
-    this.idleWorkers = [];
-    this.isInteractiveReady = false;
-    this.isPoolReady = false;
-    EngineManager.instance = null;
   }
 }

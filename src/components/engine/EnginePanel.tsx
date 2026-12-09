@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
-import { Cpu } from 'lucide-react';
+import { Cpu, Eye, RotateCcw } from 'lucide-react';
 import { EngineAnalysisResult, EngineInfo, EngineMode } from '../../engine/stockfish/EngineTypes';
 import { MoveAnalysis, PieceColor } from '../../chess/types';
-import { CLASSIFICATION_META } from '../../chess/Classification';
+import { CLASSIFICATION_META, generateCoachComment } from '../../chess/Classification';
+import { ClassificationIcon } from '../chessboard/ClassificationIcon';
 import {
   formatScore,
   formatUciPvToSan,
@@ -17,12 +18,17 @@ interface EnginePanelProps {
   isEvaluating: boolean;
   isMultiThreaded?: boolean;
   currentMoveAnalysis?: MoveAnalysis | null;
+  currentMovePiece?: string;
+  openingName?: string;
   nextMoveAnalysis?: MoveAnalysis | null;
   engineMode: EngineMode;
+  customDepth?: number;
   multiPvCount: number;
+  onShowCoachBest?: () => void;
+  onRetryMistake?: (ply: number) => void;
   onSetEngineMode: (mode: EngineMode) => void;
   onSetMultiPv: (count: number) => void;
-  onPlayUciMove?: (uci: string) => void;
+  onPlayUciSequence?: (uciMoves: string[]) => void;
 }
 
 export const EnginePanel: React.FC<EnginePanelProps> = ({
@@ -33,12 +39,17 @@ export const EnginePanel: React.FC<EnginePanelProps> = ({
   isEvaluating,
   isMultiThreaded = false,
   currentMoveAnalysis,
+  currentMovePiece,
+  openingName,
   nextMoveAnalysis,
   engineMode,
+  customDepth,
   multiPvCount,
+  onShowCoachBest,
+  onRetryMistake,
   onSetEngineMode,
   onSetMultiPv,
-  onPlayUciMove,
+  onPlayUciSequence,
 }) => {
   const sideToMove: PieceColor = currentFen.split(' ')[1] === 'b' ? 'b' : 'w';
 
@@ -58,7 +69,6 @@ export const EnginePanel: React.FC<EnginePanelProps> = ({
 
   const nps = interactiveInfo?.nps || interactiveResult?.nps || 0;
 
-  // Live White-normalized score from streaming interactive info or settled result
   const liveScore = useMemo(() => {
     if (interactiveInfo?.score) {
       return normalizeToWhitePerspective(interactiveInfo.score, sideToMove);
@@ -75,7 +85,6 @@ export const EnginePanel: React.FC<EnginePanelProps> = ({
     return { type: 'cp' as const, value: 0 };
   }, [interactiveInfo, interactiveResult, currentMoveAnalysis, nextMoveAnalysis, sideToMove]);
 
-  // Build sorted MultiPV lines formatted to readable chess SAN
   const formattedLines = useMemo(() => {
     const rawLines: EngineInfo[] =
       interactiveMultiPvLines.length > 0
@@ -110,7 +119,7 @@ export const EnginePanel: React.FC<EnginePanelProps> = ({
         multipv: line.multipv,
         score: normalized,
         sanMoves,
-        firstUci: line.pv[0],
+        rawPv: line.pv,
       };
     });
   }, [
@@ -138,10 +147,23 @@ export const EnginePanel: React.FC<EnginePanelProps> = ({
     ? CLASSIFICATION_META[currentMoveAnalysis.classification]
     : null;
 
+  const coachCommentary = useMemo(() => {
+    if (!currentMoveAnalysis) return null;
+    return generateCoachComment(currentMoveAnalysis, currentMovePiece, openingName);
+  }, [currentMoveAnalysis, currentMovePiece, openingName]);
+
+  const isMistakeOrWorse =
+    currentMoveAnalysis &&
+    (currentMoveAnalysis.classification === 'inaccuracy' ||
+      currentMoveAnalysis.classification === 'mistake' ||
+      currentMoveAnalysis.classification === 'blunder' ||
+      currentMoveAnalysis.classification === 'missed_win') &&
+    Boolean(currentMoveAnalysis.bestMove);
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-      {/* Chess.com Coach Move Review Banner */}
-      {currentMoveAnalysis && classificationMeta && (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      {/* Chess.com Coach Move Review Card */}
+      {currentMoveAnalysis && classificationMeta && coachCommentary && (
         <div
           style={{
             backgroundColor: '#302e2b',
@@ -149,65 +171,103 @@ export const EnginePanel: React.FC<EnginePanelProps> = ({
             borderLeft: `4px solid ${classificationMeta.color}`,
             padding: '10px 12px',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '10px',
+            flexDirection: 'column',
+            gap: '8px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              justifyContent: 'space-between',
+              gap: '10px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', minWidth: 0 }}>
+              <ClassificationIcon classification={currentMoveAnalysis.classification} size={28} />
+
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '13px', fontWeight: 800, color: '#ffffff', lineHeight: 1.25 }}>
+                  {coachCommentary.headline}
+                </div>
+                <div
+                  style={{
+                    fontSize: '11.5px',
+                    color: '#c3c2c0',
+                    marginTop: '3px',
+                    lineHeight: 1.4,
+                  }}
+                >
+                  {coachCommentary.detail}
+                </div>
+              </div>
+            </div>
+
             <div
-              aria-hidden="true"
+              className="tabular-nums"
               style={{
-                width: '30px',
-                height: '30px',
-                borderRadius: '50%',
-                backgroundColor: classificationMeta.color,
-                color: '#ffffff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
+                padding: '3px 7px',
+                borderRadius: '4px',
+                backgroundColor: isWhiteAdvantage ? '#ffffff' : '#1b1a17',
+                color: isWhiteAdvantage ? '#262421' : '#ffffff',
                 fontSize: '12px',
                 fontWeight: 800,
                 flexShrink: 0,
               }}
             >
-              {classificationMeta.symbol}
-            </div>
-
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: '13px', fontWeight: 700, color: '#ffffff' }}>
-                <span style={{ color: '#c3c2c0' }}>
-                  {currentMoveAnalysis.moveNumber}
-                  {currentMoveAnalysis.color === 'w' ? '.' : '…'} {currentMoveAnalysis.san}
-                </span>{' '}
-                is{' '}
-                <span style={{ color: classificationMeta.color }}>
-                  {classificationMeta.name}
-                </span>
-              </div>
-              <div className="tabular-nums" style={{ fontSize: '11px', color: '#9e9c99', marginTop: '2px' }}>
-                Accuracy {currentMoveAnalysis.moveAccuracy}%
-                {currentMoveAnalysis.bestMoveSan &&
-                  currentMoveAnalysis.bestMoveSan !== currentMoveAnalysis.san &&
-                  ` • Best was ${currentMoveAnalysis.bestMoveSan}`}
-              </div>
+              {formatScore(liveScore)}
             </div>
           </div>
 
-          <div
-            className="tabular-nums"
-            style={{
-              padding: '3px 7px',
-              borderRadius: '4px',
-              backgroundColor: isWhiteAdvantage ? '#ffffff' : '#1b1a17',
-              color: isWhiteAdvantage ? '#262421' : '#ffffff',
-              fontSize: '12px',
-              fontWeight: 800,
-              flexShrink: 0,
-            }}
-          >
-            {formatScore(liveScore)}
-          </div>
+          {isMistakeOrWorse && (onShowCoachBest || onRetryMistake) && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingLeft: '38px' }}>
+              {onShowCoachBest && (
+                <button
+                  type="button"
+                  onClick={onShowCoachBest}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '4px',
+                    border: '1px solid #484541',
+                    backgroundColor: '#262421',
+                    color: '#dad8d6',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                  }}
+                >
+                  <Eye size={12} aria-hidden="true" />
+                  Show Best ({currentMoveAnalysis.bestMoveSan})
+                </button>
+              )}
+
+              {onRetryMistake && (
+                <button
+                  type="button"
+                  onClick={() => onRetryMistake(currentMoveAnalysis.ply)}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '4px',
+                    border: '1px solid #484541',
+                    backgroundColor: '#262421',
+                    color: '#dad8d6',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                  }}
+                >
+                  <RotateCcw size={12} aria-hidden="true" />
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -223,7 +283,6 @@ export const EnginePanel: React.FC<EnginePanelProps> = ({
           gap: '8px',
         }}
       >
-        {/* Top Engine Metadata, MultiPV Count & Mode Switcher */}
         <div
           style={{
             display: 'flex',
@@ -292,7 +351,7 @@ export const EnginePanel: React.FC<EnginePanelProps> = ({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            {/* MultiPV Lines Selector (1 | 2 | 3) */}
+            {/* MultiPV Lines Selector */}
             <div
               title="Number of engine lines"
               style={{
@@ -337,6 +396,7 @@ export const EnginePanel: React.FC<EnginePanelProps> = ({
                 backgroundColor: '#181715',
                 padding: '2px',
                 borderRadius: '4px',
+                alignItems: 'center',
               }}
             >
               {(['fast', 'balanced', 'deep', 'max'] as EngineMode[]).map((mode) => {
@@ -363,6 +423,19 @@ export const EnginePanel: React.FC<EnginePanelProps> = ({
                   </button>
                 );
               })}
+              {engineMode === 'custom' && customDepth && (
+                <span
+                  className="tabular-nums"
+                  style={{
+                    padding: '2px 5px',
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    color: '#81b64c',
+                  }}
+                >
+                  d{customDepth}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -418,25 +491,28 @@ export const EnginePanel: React.FC<EnginePanelProps> = ({
                       gap: '5px',
                     }}
                   >
-                    {line.sanMoves.map((mv, mIdx) => {
-                      const isClickable = mIdx === 0 && Boolean(onPlayUciMove);
-                      return isClickable ? (
+                    {line.sanMoves.map((mv, mIdx) =>
+                      onPlayUciSequence ? (
                         <button
                           key={`${mv.uci}_${mIdx}`}
                           type="button"
-                          onClick={() => onPlayUciMove?.(mv.uci)}
-                          title="Play this engine line on board"
+                          onClick={() => onPlayUciSequence(line.rawPv.slice(0, mIdx + 1))}
+                          title={
+                            mIdx === 0
+                              ? 'Play this engine move on board'
+                              : `Play line up to ${mv.san} on board`
+                          }
                           style={{
                             background: 'none',
                             border: 'none',
                             padding: 0,
                             margin: 0,
                             font: 'inherit',
-                            color: idx === 0 ? '#96bc4b' : '#ffffff',
-                            fontWeight: 700,
+                            color: mIdx === 0 ? (idx === 0 ? '#96bc4b' : '#ffffff') : '#c3c2c0',
+                            fontWeight: mIdx === 0 ? 700 : 500,
                             cursor: 'pointer',
-                            textDecoration: 'underline',
-                            textDecorationColor: 'rgba(150, 188, 75, 0.4)',
+                            textDecoration: mIdx === 0 ? 'underline' : 'none',
+                            textDecorationColor: 'rgba(150, 188, 75, 0.45)',
                             textUnderlineOffset: '2px',
                           }}
                         >
@@ -452,8 +528,8 @@ export const EnginePanel: React.FC<EnginePanelProps> = ({
                         >
                           {mv.moveLabel}
                         </span>
-                      );
-                    })}
+                      )
+                    )}
                   </div>
                 </div>
               );

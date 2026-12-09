@@ -35,7 +35,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
@@ -173,7 +176,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             </div>
           </div>
 
-          {/* Engine Mode */}
+          {/* Engine Strength */}
           <div>
             <div
               style={{
@@ -183,11 +186,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 marginBottom: '10px',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '6px',
+                justifyContent: 'space-between',
               }}
             >
-              <Sliders size={15} color="#81b64c" aria-hidden="true" />
-              <span>Stockfish 19 Engine Strength</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Sliders size={15} color="#81b64c" aria-hidden="true" />
+                <span>Stockfish 19 Engine Strength</span>
+              </span>
+              {engineMode === 'custom' && (
+                <span className="tabular-nums" style={{ fontSize: '11px', color: '#81b64c' }}>
+                  Custom (Depth {depth})
+                </span>
+              )}
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
               {(['fast', 'balanced', 'deep', 'max'] as EngineMode[]).map((mode) => {

@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import { ChessMove, MoveClassification, PieceColor } from './types';
+import { ChessMove, MoveAnalysis, MoveClassification } from './types';
 
 export interface ClassificationConfig {
   inaccuracyThreshold: number; // Win prob loss > 5%
@@ -26,52 +26,58 @@ const PIECE_VALUES: Record<string, number> = {
   k: 0,
 };
 
+const PIECE_NAMES: Record<string, string> = {
+  p: 'pawn',
+  n: 'knight',
+  b: 'bishop',
+  r: 'rook',
+  q: 'queen',
+  k: 'king',
+};
+
 /**
- * Checks if a move represents a genuine material sacrifice.
+ * Checks if a move represents a genuine piece sacrifice (not a checkmate or routine pawn advance).
  */
-export function isMaterialSacrifice(
-  move: ChessMove,
-  _fenBefore?: string
-): boolean {
+export function isMaterialSacrifice(move: ChessMove): boolean {
   if (move.ply <= 4) return false;
   const movingPiece = move.piece.toLowerCase();
-  if (movingPiece === 'k') return false; // King moves are not sacrifices
+  if (movingPiece === 'k') return false;
 
   try {
     const movingPieceVal = PIECE_VALUES[movingPiece] || 0;
-    const capturedPieceVal = move.captured ? (PIECE_VALUES[move.captured.toLowerCase()] || 0) : 0;
+    const capturedPieceVal = move.captured ? PIECE_VALUES[move.captured.toLowerCase()] || 0 : 0;
 
     const chessAfter = new Chess(move.fenAfter);
-    const opponentColor: PieceColor = move.color === 'w' ? 'b' : 'w';
+    if (chessAfter.isCheckmate()) return false;
 
-    // Check if the destination square is attacked by opponent in the resulting position
-    const isAttackedByOpponent = chessAfter.isAttacked(move.to as any, opponentColor);
-    const isDefendedByPlayer = chessAfter.isAttacked(move.to as any, move.color);
+    const oppLegalMoves = chessAfter.moves({ verbose: true });
 
-    // 1. Move into an undefended square attacked by opponent with net material down
-    if (isAttackedByOpponent && !isDefendedByPlayer && movingPieceVal > capturedPieceVal) {
-      return true;
-    }
+    // Only treat destination sacrifices for actual pieces (N, B, R, Q)
+    if (movingPieceVal >= 3) {
+      const legalCapturesOnTo = oppLegalMoves.filter((m) => m.to === move.to && m.captured);
+      if (legalCapturesOnTo.length > 0) {
+        const isDefendedByPlayer = chessAfter.isAttacked(move.to as any, move.color);
 
-    // 2. Move into a defended square, but opponent can capture with a lower-value piece
-    if (isAttackedByOpponent && isDefendedByPlayer) {
-      const oppLegalMoves = chessAfter.moves({ verbose: true });
-      const captureOfMovedPiece = oppLegalMoves.find((m) => m.to === move.to && m.captured);
-      if (captureOfMovedPiece) {
-        const capturingPieceVal = PIECE_VALUES[captureOfMovedPiece.piece.toLowerCase()] || 0;
-        if (capturingPieceVal < movingPieceVal) {
-          return true; // e.g. Queen or Rook attacked by pawn/minor piece
+        // 1. Piece moved to an undefended square attacked by opponent with net material down
+        if (!isDefendedByPlayer && movingPieceVal > capturedPieceVal) {
+          return true;
+        }
+
+        // 2. Piece moved to a defended square where opponent can legally capture with a lower-value piece
+        const hasCheaperCapture = legalCapturesOnTo.some(
+          (m) => (PIECE_VALUES[m.piece.toLowerCase()] || 0) < movingPieceVal
+        );
+        if (hasCheaperCapture) {
+          return true;
         }
       }
     }
 
-    // 3. Sacrificed a different major piece (e.g. quiet move leaving Queen or Rook hanging)
-    const oppMoves = chessAfter.moves({ verbose: true });
-    for (const om of oppMoves) {
+    // 3. Quiet/tactical move leaving a heavy piece (Queen or Rook) completely hanging
+    for (const om of oppLegalMoves) {
       if (om.captured && (om.captured === 'q' || om.captured === 'r')) {
-        const targetSq = om.to;
-        if (!chessAfter.isAttacked(targetSq as any, move.color)) {
-          return true; // Heavy piece left completely hanging
+        if (!chessAfter.isAttacked(om.to as any, move.color)) {
+          return true;
         }
       }
     }
@@ -94,7 +100,8 @@ export function classifyMove(
   winProbLoss: number,
   config: ClassificationConfig = DEFAULT_CLASSIFICATION_CONFIG,
   pvGapCp?: number,
-  isBookMove?: boolean
+  isBookMove?: boolean,
+  pvGapWp?: number
 ): MoveClassification {
   const isExactBest = playedUci.toLowerCase() === bestUci.toLowerCase();
   const isBestMove = isExactBest || winProbLoss <= 0.2;
@@ -105,19 +112,23 @@ export function classifyMove(
   }
 
   // 2. Brilliant move check:
-  // Must be top engine move, must maintain a strong position (>= 50%),
-  // and involves a genuine piece sacrifice
+  // Top engine move maintaining a strong/winning position (>= 50%) with a genuine piece sacrifice
   if (isBestMove && winProbAfter >= 50 && winProbLoss <= 0.5 && move.ply > 4) {
-    if (isMaterialSacrifice(move, move.fenBefore)) {
+    if (isMaterialSacrifice(move)) {
       return 'brilliant';
     }
   }
 
   // 3. Great move check:
-  // The only winning/saving move in a difficult position (tactical singularity)
+  // The only winning/saving move in a difficult or critical position (tactical singularity)
+  const hasStrongSingularity =
+    pvGapWp !== undefined
+      ? pvGapWp >= 14.0
+      : pvGapCp !== undefined && pvGapCp >= 150;
+
   if (
     isBestMove &&
-    ((pvGapCp !== undefined && pvGapCp >= 150) ||
+    (hasStrongSingularity ||
       (winProbBefore <= 45 && winProbAfter >= 52 && winProbLoss <= 0.2 && move.ply > 6))
   ) {
     return 'great';
@@ -163,7 +174,6 @@ export interface ClassificationBadgeInfo {
   symbol: string;
   name: string;
   color: string;
-  bgColor: string;
   description: string;
 }
 
@@ -172,70 +182,142 @@ export const CLASSIFICATION_META: Record<MoveClassification, ClassificationBadge
     symbol: '!!',
     name: 'Brilliant',
     color: '#1baca6',
-    bgColor: 'rgba(27, 172, 166, 0.16)',
     description: 'A spectacular move that sacrifices material to find the best continuation.',
   },
   great: {
     symbol: '!',
     name: 'Great',
     color: '#5c8bb0',
-    bgColor: 'rgba(92, 139, 176, 0.18)',
-    description: 'The only good move in a difficult position.',
+    description: 'The only strong move in a critical position.',
   },
   best: {
     symbol: '★',
     name: 'Best',
     color: '#96bc4b',
-    bgColor: 'rgba(150, 188, 75, 0.16)',
     description: 'The engine top recommendation.',
   },
   excellent: {
     symbol: '✓',
     name: 'Excellent',
     color: '#96bc4b',
-    bgColor: 'rgba(150, 188, 75, 0.14)',
     description: 'An excellent alternative move.',
   },
   good: {
     symbol: '✓',
     name: 'Good',
     color: '#95af8a',
-    bgColor: 'rgba(149, 175, 138, 0.14)',
     description: 'A solid move preserving the evaluation.',
   },
   inaccuracy: {
     symbol: '?!',
     name: 'Inaccuracy',
     color: '#f7c631',
-    bgColor: 'rgba(247, 198, 49, 0.16)',
     description: 'A minor error that concedes some advantage.',
   },
   mistake: {
     symbol: '?',
     name: 'Mistake',
     color: '#ffa459',
-    bgColor: 'rgba(255, 164, 89, 0.16)',
     description: 'A noticeable mistake that worsens the position.',
   },
   blunder: {
     symbol: '??',
     name: 'Blunder',
     color: '#fa412d',
-    bgColor: 'rgba(250, 65, 45, 0.18)',
     description: 'A serious error that throws away significant advantage.',
   },
   missed_win: {
     symbol: '✕',
     name: 'Miss',
     color: '#ff7769',
-    bgColor: 'rgba(255, 119, 105, 0.18)',
     description: 'Missed a clear tactical win or crushing advantage.',
   },
   book: {
-    symbol: '📖',
+    symbol: 'B',
     name: 'Book',
     color: '#a88865',
-    bgColor: 'rgba(168, 136, 101, 0.18)',
     description: 'Standard established opening theory.',
   },
 };
+
+/**
+ * Generates authentic Chess.com-style Game Review coach commentary for an analyzed move.
+ */
+export function generateCoachComment(
+  analysis: MoveAnalysis,
+  movePiece?: string,
+  openingName?: string
+): { headline: string; detail: string } {
+  const moveLabel = `${analysis.moveNumber}${analysis.color === 'w' ? '.' : '…'} ${analysis.san}`;
+  const bestSan = analysis.bestMoveSan || analysis.bestMove;
+  const pieceWord = movePiece ? PIECE_NAMES[movePiece.toLowerCase()] || 'piece' : 'piece';
+
+  switch (analysis.classification) {
+    case 'brilliant':
+      return {
+        headline: `${moveLabel} is Brilliant!!`,
+        detail: `A fearless ${pieceWord} sacrifice that finds the sharpest winning continuation.`,
+      };
+    case 'great':
+      return {
+        headline: `${moveLabel} is a Great Move!`,
+        detail: 'The only move that holds or seizes control in a sharp tactical position.',
+      };
+    case 'book':
+      return {
+        headline: `${moveLabel} is a Book Move`,
+        detail: openingName
+          ? `Established opening theory in the ${openingName}.`
+          : 'Standard established opening theory.',
+      };
+    case 'best':
+      return {
+        headline: `${moveLabel} is the Best Move`,
+        detail: `Top engine choice (${analysis.moveAccuracy}% accuracy).`,
+      };
+    case 'excellent':
+      return {
+        headline: `${moveLabel} is Excellent`,
+        detail:
+          bestSan && bestSan !== analysis.san
+            ? `Strong move (${analysis.moveAccuracy}% accuracy). ${bestSan} was slightly sharper.`
+            : `Maintains full control (${analysis.moveAccuracy}% accuracy).`,
+      };
+    case 'good':
+      return {
+        headline: `${moveLabel} is Good`,
+        detail:
+          bestSan && bestSan !== analysis.san
+            ? `Solid practical move, though ${bestSan} was more accurate.`
+            : 'Solid continuation.',
+      };
+    case 'inaccuracy':
+      return {
+        headline: `${moveLabel} is an Inaccuracy`,
+        detail: bestSan
+          ? `Concedes ${analysis.winProbabilityLoss}% win chance. ${bestSan} kept more pressure.`
+          : `Concedes ${analysis.winProbabilityLoss}% win chance.`,
+      };
+    case 'mistake':
+      return {
+        headline: `${moveLabel} is a Mistake`,
+        detail: bestSan
+          ? `Drops ${analysis.winProbabilityLoss}% win probability. ${bestSan} was much stronger.`
+          : `Drops ${analysis.winProbabilityLoss}% win probability.`,
+      };
+    case 'blunder':
+      return {
+        headline: `${moveLabel} is a Blunder`,
+        detail: bestSan
+          ? `Loses ${analysis.winProbabilityLoss}% win probability! ${bestSan} was critical here.`
+          : `Severe error losing ${analysis.winProbabilityLoss}% win probability.`,
+      };
+    case 'missed_win':
+      return {
+        headline: `${moveLabel} Missed a Win`,
+        detail: bestSan
+          ? `Let a winning advantage slip away. ${bestSan} kept a decisive edge.`
+          : 'Missed a clear winning continuation.',
+      };
+  }
+}

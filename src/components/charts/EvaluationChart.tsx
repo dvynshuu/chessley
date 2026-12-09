@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { ChessGame, MoveAnalysis } from '../../chess/types';
-import { scoreToNumeric, formatScore } from '../../chess/EvaluationUtils';
+import { evaluationToWinProbability, formatScore } from '../../chess/EvaluationUtils';
 import { CLASSIFICATION_META } from '../../chess/Classification';
 
 interface EvaluationChartProps {
@@ -20,7 +20,10 @@ export const EvaluationChart: React.FC<EvaluationChartProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [hoverPly, setHoverPly] = useState<number | null>(null);
-  const [dimensions, setDimensions] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
+  const [dimensions, setDimensions] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
 
   const totalPlies = game.moves.length;
 
@@ -64,9 +67,9 @@ export const EvaluationChart: React.FC<EvaluationChartProps> = ({
 
     if (width <= 0 || h <= 0) return;
 
-    canvas.width = width * dpr;
-    canvas.height = h * dpr;
-    ctx.scale(dpr, dpr);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // Chess.com dark graph backdrop
     ctx.fillStyle = '#383633';
@@ -74,29 +77,37 @@ export const EvaluationChart: React.FC<EvaluationChartProps> = ({
 
     const midY = h / 2;
 
-    // Bottom dark half for Black
     ctx.fillStyle = '#21201d';
     ctx.fillRect(0, midY, width, h - midY);
 
     if (totalPlies === 0) return;
 
-    const maxEvalCp = 600;
-    const scoreToY = (scoreCp: number): number => {
-      const clamped = Math.max(-maxEvalCp, Math.min(maxEvalCp, scoreCp));
-      return midY - (clamped / maxEvalCp) * (midY * 0.9);
+    const wpToY = (wpWhite: number): number => {
+      const clamped = Math.max(2, Math.min(98, wpWhite));
+      return h - (clamped / 100) * h;
     };
 
-    const points: Array<{ x: number; y: number; ply: number; cp: number; analysis?: MoveAnalysis }> = [];
-    points.push({ x: 0, y: scoreToY(20), ply: 0, cp: 20 });
+    const startScore = analyses[1]?.bestScoreBefore || { type: 'cp' as const, value: 20 };
+    const startWp = evaluationToWinProbability(startScore, 'w');
+
+    const points: Array<{
+      x: number;
+      y: number;
+      ply: number;
+      wp: number;
+      analysis?: MoveAnalysis;
+    }> = [{ x: 0, y: wpToY(startWp), ply: 0, wp: startWp }];
 
     for (let i = 1; i <= totalPlies; i++) {
       const x = (i / totalPlies) * width;
       const analysis = analyses[i];
-      const cp = analysis ? scoreToNumeric(analysis.playedScoreAfter) : points[points.length - 1].cp;
-      points.push({ x, y: scoreToY(cp), ply: i, cp, analysis });
+      const wp = analysis
+        ? evaluationToWinProbability(analysis.playedScoreAfter, 'w')
+        : points[points.length - 1].wp;
+      points.push({ x, y: wpToY(wp), ply: i, wp, analysis });
     }
 
-    // White advantage fill (Crisp Chess.com solid white mountain above 0.0)
+    // White advantage mountain fill
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(points[0].x, h);
@@ -110,7 +121,7 @@ export const EvaluationChart: React.FC<EvaluationChartProps> = ({
     ctx.fillRect(0, 0, width, h);
     ctx.restore();
 
-    // Black advantage fill (where curve goes below midY)
+    // Black advantage fill below midline
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, midY, width, h - midY);
@@ -127,21 +138,33 @@ export const EvaluationChart: React.FC<EvaluationChartProps> = ({
     ctx.restore();
 
     // Equality 0.00 midline
-    ctx.strokeStyle = 'rgba(130, 128, 124, 0.55)';
+    ctx.strokeStyle = 'rgba(130, 128, 124, 0.5)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, midY);
     ctx.lineTo(width, midY);
     ctx.stroke();
 
-    // Classification dots on critical moves
+    // Classification dots on key turning points
     for (const pt of points) {
       if (!pt.analysis) continue;
       const c = pt.analysis.classification;
-      if (c === 'blunder' || c === 'mistake' || c === 'brilliant' || c === 'missed_win') {
+      if (
+        c === 'blunder' ||
+        c === 'mistake' ||
+        c === 'brilliant' ||
+        c === 'great' ||
+        c === 'missed_win'
+      ) {
         const meta = CLASSIFICATION_META[c];
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, c === 'blunder' || c === 'brilliant' ? 3.8 : 3, 0, Math.PI * 2);
+        ctx.arc(
+          pt.x,
+          pt.y,
+          c === 'blunder' || c === 'brilliant' ? 3.8 : 3,
+          0,
+          Math.PI * 2
+        );
         ctx.fillStyle = meta.color;
         ctx.fill();
         ctx.strokeStyle = '#ffffff';
@@ -178,6 +201,7 @@ export const EvaluationChart: React.FC<EvaluationChartProps> = ({
   };
 
   const hoverAnalysis = hoverPly ? analyses[hoverPly] : null;
+  const hoverMove = hoverPly ? game.moves[hoverPly - 1] : null;
 
   return (
     <div style={{ position: 'relative', width: '100%' }}>
@@ -226,15 +250,19 @@ export const EvaluationChart: React.FC<EvaluationChartProps> = ({
           onKeyDown={(e) => {
             if (e.key === 'ArrowLeft') {
               e.preventDefault();
+              e.stopPropagation();
               onSelectPly(Math.max(0, currentPly - 1));
             } else if (e.key === 'ArrowRight') {
               e.preventDefault();
+              e.stopPropagation();
               onSelectPly(Math.min(totalPlies, currentPly + 1));
             } else if (e.key === 'Home') {
               e.preventDefault();
+              e.stopPropagation();
               onSelectPly(0);
             } else if (e.key === 'End') {
               e.preventDefault();
+              e.stopPropagation();
               onSelectPly(totalPlies);
             }
           }}
@@ -268,10 +296,16 @@ export const EvaluationChart: React.FC<EvaluationChartProps> = ({
             ) : (
               <>
                 <span style={{ color: '#9e9c99' }}>
-                  {Math.floor((hoverPly - 1) / 2) + 1}
-                  {hoverPly % 2 === 1 ? '.' : '…'}
+                  {hoverMove?.moveNumber ?? Math.floor((hoverPly - 1) / 2) + 1}
+                  {hoverMove?.color === 'b' || (hoverMove === undefined && hoverPly % 2 === 0)
+                    ? '…'
+                    : '.'}
                 </span>
-                {hoverAnalysis && <span style={{ color: '#ffffff' }}>{hoverAnalysis.san}</span>}
+                {(hoverAnalysis?.san || hoverMove?.san) && (
+                  <span style={{ color: '#ffffff' }}>
+                    {hoverAnalysis?.san || hoverMove?.san}
+                  </span>
+                )}
                 <span style={{ color: '#81b64c' }}>
                   {hoverAnalysis ? formatScore(hoverAnalysis.playedScoreAfter) : '—'}
                 </span>

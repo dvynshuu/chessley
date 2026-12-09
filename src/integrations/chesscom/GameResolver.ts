@@ -1,3 +1,5 @@
+import { ChessComClient, ChessComGameSummary } from './ChessComClient';
+
 export interface FeaturedGame {
   title: string;
   subtitle: string;
@@ -82,38 +84,104 @@ Nh7 28. Rcf1 Qd8 29. Qg3 Re7 30. h4 Rbb7 31. e6 Rbc7 32. Qe5 Qe8 33. a4 Qd8
   },
 ];
 
+export type UrlResolutionResult =
+  | { kind: 'pgn'; pgn: string; source: 'chesscom' | 'pgn' }
+  | { kind: 'games'; games: ChessComGameSummary[]; username: string };
+
 export class GameResolver {
-  /**
-   * Resolves an arbitrary input string:
-   * 1. If it's a URL, tries extracting game ID or username.
-   * 2. If it's PGN format (starts with [Event or 1.), returns PGN directly.
-   * 3. Otherwise treats as a potential username.
-   */
-  public static detectInputType(input: string): 'url' | 'pgn' | 'username' {
-    const trimmed = input.trim();
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      return 'url';
+  public static parseChessComUrl(url: string): { gameId?: string; type?: string; username?: string } {
+    try {
+      const parsed = new URL(url.trim());
+      const host = parsed.hostname.toLowerCase();
+      if (!host.includes('chess.com')) return {};
+
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      // e.g. /game/live/12345 or /analysis/game/live/12345
+      const gameIdx = parts.indexOf('game');
+      if (gameIdx !== -1 && parts[gameIdx + 1] && parts[gameIdx + 2]) {
+        return {
+          type: parts[gameIdx + 1],
+          gameId: parts[gameIdx + 2],
+        };
+      }
+      // e.g. /member/hikaru
+      if (parts[0] === 'member' && parts[1]) {
+        return { username: parts[1] };
+      }
+    } catch {
+      // Ignore malformed URLs
     }
-    if (trimmed.startsWith('[') || /^[0-9]+\.\s+[a-zA-Z]/.test(trimmed)) {
-      return 'pgn';
-    }
-    return 'username';
+    return {};
   }
 
-  public static parseChessComUrl(url: string): { gameId?: string; type?: string } {
+  public static parseLichessGameId(url: string): string | null {
     try {
-      const parsed = new URL(url);
+      const parsed = new URL(url.trim());
+      if (!parsed.hostname.toLowerCase().includes('lichess.org')) return null;
       const parts = parsed.pathname.split('/').filter(Boolean);
-      // Format: /game/live/12345 or /game/daily/12345
-      if (parts[0] === 'game' && parts[1] && parts[2]) {
-        return {
-          type: parts[1],
-          gameId: parts[2],
-        };
+      if (parts.length === 0) return null;
+      if (parts[0] === 'game' && parts[1] === 'export' && parts[2]) {
+        return parts[2].slice(0, 8);
+      }
+      const candidate = parts[0];
+      if (/^[a-zA-Z0-9]{8,12}$/.test(candidate)) {
+        return candidate.slice(0, 8);
       }
     } catch {
       // Ignore
     }
-    return {};
+    return null;
+  }
+
+  /**
+   * Resolves a Lichess game URL, Chess.com member URL, or Chess.com game URL.
+   */
+  public static async resolveUrl(rawUrl: string): Promise<UrlResolutionResult> {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) {
+      throw new Error('Please enter a valid Chess.com or Lichess URL.');
+    }
+
+    const normalizedUrl =
+      trimmed.startsWith('http://') || trimmed.startsWith('https://')
+        ? trimmed
+        : `https://${trimmed}`;
+
+    // 1. Lichess game URL (officially supports CORS export)
+    const lichessId = this.parseLichessGameId(normalizedUrl);
+    if (lichessId) {
+      const res = await fetch(
+        `https://lichess.org/game/export/${encodeURIComponent(lichessId)}?clocks=1&evals=0`,
+        { headers: { Accept: 'application/x-chess-pgn' } }
+      );
+      if (!res.ok) {
+        throw new Error(`Could not load Lichess game "${lichessId}" (HTTP ${res.status}).`);
+      }
+      const pgn = await res.text();
+      if (!pgn.trim()) {
+        throw new Error('Lichess returned an empty PGN.');
+      }
+      return { kind: 'pgn', pgn, source: 'pgn' };
+    }
+
+    // 2. Chess.com URL
+    const chesscom = this.parseChessComUrl(normalizedUrl);
+    if (chesscom.username) {
+      const games = await ChessComClient.getRecentGames(chesscom.username, 15);
+      if (games.length === 0) {
+        throw new Error(`No recent games found for "${chesscom.username}".`);
+      }
+      return { kind: 'games', games, username: chesscom.username };
+    }
+
+    if (chesscom.gameId) {
+      throw new Error(
+        `Chess.com's public API does not support direct lookup by game ID (${chesscom.gameId}) from a browser. Switch to the Chess.com tab and search either player's username to load this game in 1 click, or paste its PGN.`
+      );
+    }
+
+    throw new Error(
+      'Unsupported URL. Paste a Lichess game link (lichess.org/...) or a Chess.com member profile link (chess.com/member/...).'
+    );
   }
 }

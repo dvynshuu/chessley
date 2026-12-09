@@ -48,10 +48,10 @@ export const ENGINE_PRESETS: Record<EngineMode, EngineConfig> = {
   },
   custom: {
     mode: 'custom',
-    depth: 18,
-    timeLimitMs: 1200,
+    depth: 24,
+    timeLimitMs: 2800,
     multiPv: 1,
-    hash: 64,
+    hash: 128,
     skillLevel: 20,
   },
 };

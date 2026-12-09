@@ -1,8 +1,27 @@
 import { ChessGame, MoveAnalysis, GameSummary, MoveClassification } from '../chess/types';
 import { EngineAnalysisResult } from '../engine/stockfish/EngineTypes';
-import { evaluationToWinProbability, scoreLossToAccuracy, scoreToNumeric } from '../chess/EvaluationUtils';
-import { classifyMove } from '../chess/Classification';
+import {
+  evaluationToWinProbability,
+  normalizeToWhitePerspective,
+  scoreLossToAccuracy,
+  scoreToNumeric,
+} from '../chess/EvaluationUtils';
+import { classifyMove, DEFAULT_CLASSIFICATION_CONFIG } from '../chess/Classification';
+import { OpeningBook } from '../chess/OpeningBook';
 import { Chess } from 'chess.js';
+
+function getNonKingPieceMaterial(fen: string): { totalPoints: number; hasQueens: boolean } {
+  const boardPart = fen.split(' ')[0] || '';
+  const values: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+  let totalPoints = 0;
+  let hasQueens = false;
+  for (const ch of boardPart) {
+    const lower = ch.toLowerCase();
+    if (lower === 'q') hasQueens = true;
+    totalPoints += values[lower] || 0;
+  }
+  return { totalPoints, hasQueens };
+}
 
 export class GameAnalyzer {
   /**
@@ -33,7 +52,6 @@ export class GameAnalyzer {
     let accuracy: number;
 
     if (isEngineBest) {
-      // Top engine recommendation must never be penalized by depth horizon noise
       winProbLoss = 0;
       accuracy = 100;
     } else {
@@ -42,20 +60,39 @@ export class GameAnalyzer {
       accuracy = res.accuracy;
     }
 
-    // Measure tactical singularity gap between 1st and 2nd engine lines if multiPV available
+    // Measure tactical singularity gap (centipawn & win-probability) between PV1 and PV2
     let pvGapCp: number | undefined;
+    let pvGapWp: number | undefined;
     if (evalBefore.multiPvLines && evalBefore.multiPvLines.length >= 2) {
       const line1 = evalBefore.multiPvLines[0];
       const line2 = evalBefore.multiPvLines[1];
       if (line1 && line2) {
         pvGapCp = Math.abs(scoreToNumeric(line1.score) - scoreToNumeric(line2.score));
+        const wp1 = evaluationToWinProbability(
+          normalizeToWhitePerspective(line1.score, playerColor),
+          playerColor
+        );
+        const wp2 = evaluationToWinProbability(
+          normalizeToWhitePerspective(line2.score, playerColor),
+          playerColor
+        );
+        pvGapWp = Math.max(0, wp1 - wp2);
       }
     }
 
     const isCheckmate = evalAfter.score.type === 'mate' && Math.abs(evalAfter.score.value) === 0;
-    const hasOpeningInfo = Boolean(game.eco || game.opening || game.metadata?.['ECO'] || game.metadata?.['Opening']);
-    const isBookCandidate = isEngineBest && !isCheckmate;
-    const isBookMove = isBookCandidate && move.ply <= 12 && hasOpeningInfo;
+    const isStandardStart = !game.metadata?.['FEN'];
+    const isBookMove =
+      isStandardStart &&
+      !isCheckmate &&
+      move.ply <= 24 &&
+      winProbLoss <= 4.5 &&
+      OpeningBook.isBookPosition(move.fenAfter);
+
+    if (isBookMove) {
+      winProbLoss = 0;
+      accuracy = 100;
+    }
 
     const classification = classifyMove(
       move,
@@ -64,24 +101,26 @@ export class GameAnalyzer {
       winProbBefore,
       winProbAfter,
       winProbLoss,
-      undefined,
+      DEFAULT_CLASSIFICATION_CONFIG,
       pvGapCp,
-      isBookMove
+      isBookMove,
+      pvGapWp
     );
 
-    // Convert best UCI move to SAN for clean UI display
     let bestMoveSan = bestUci;
-    try {
-      const chess = new Chess(move.fenBefore);
-      const from = bestUci.substring(0, 2);
-      const to = bestUci.substring(2, 4);
-      const promotion = bestUci.length > 4 ? bestUci[4] : undefined;
-      const res = chess.move({ from: from as any, to: to as any, promotion: promotion as any });
-      if (res) {
-        bestMoveSan = res.san;
+    if (bestUci && bestUci.length >= 4) {
+      try {
+        const chess = new Chess(move.fenBefore);
+        const from = bestUci.substring(0, 2);
+        const to = bestUci.substring(2, 4);
+        const promotion = bestUci.length > 4 ? bestUci[4] : undefined;
+        const res = chess.move({ from: from as any, to: to as any, promotion: promotion as any });
+        if (res) {
+          bestMoveSan = res.san;
+        }
+      } catch {
+        // Fallback to UCI
       }
-    } catch {
-      // Fallback to UCI
     }
 
     return {
@@ -106,7 +145,7 @@ export class GameAnalyzer {
       nodes: (evalBefore.nodes || 0) + (evalAfter.nodes || 0),
       timeMs: (evalBefore.timeMs || 0) + (evalAfter.timeMs || 0),
       analyzedAt: Date.now(),
-      engineVersion: 'Stockfish 19 Max',
+      engineVersion: 'Stockfish 19',
     };
   }
 
@@ -117,7 +156,7 @@ export class GameAnalyzer {
     game: ChessGame,
     analyses: Record<number, MoveAnalysis>
   ): GameSummary {
-    const countsW: Record<MoveClassification, number> = {
+    const emptyCounts = (): Record<MoveClassification, number> => ({
       brilliant: 0,
       great: 0,
       best: 0,
@@ -128,20 +167,10 @@ export class GameAnalyzer {
       blunder: 0,
       missed_win: 0,
       book: 0,
-    };
+    });
 
-    const countsB: Record<MoveClassification, number> = {
-      brilliant: 0,
-      great: 0,
-      best: 0,
-      excellent: 0,
-      good: 0,
-      inaccuracy: 0,
-      mistake: 0,
-      blunder: 0,
-      missed_win: 0,
-      book: 0,
-    };
+    const countsW = emptyCounts();
+    const countsB = emptyCounts();
 
     const accuraciesW: number[] = [];
     const accuraciesB: number[] = [];
@@ -154,6 +183,8 @@ export class GameAnalyzer {
     const endB: number[] = [];
 
     const criticalMoments: number[] = [];
+    let reachedEndgame = false;
+    let leftOpening = false;
 
     for (const move of game.moves) {
       const a = analyses[move.ply];
@@ -168,21 +199,29 @@ export class GameAnalyzer {
         accuraciesB.push(a.moveAccuracy);
       }
 
-      // Phase categorisation:
-      // Opening: plies 1-20 (moves 1-10)
-      // Middlegame: plies 21-60 (moves 11-30)
-      // Endgame: plies 61+
-      if (move.ply <= 20) {
-        (isWhite ? openingW : openingB).push(a.moveAccuracy);
-      } else if (move.ply <= 60) {
-        (isWhite ? middleW : middleB).push(a.moveAccuracy);
-      } else {
-        (isWhite ? endW : endB).push(a.moveAccuracy);
+      const mat = getNonKingPieceMaterial(move.fenBefore);
+      if (!reachedEndgame && (mat.totalPoints <= 24 || (!mat.hasQueens && mat.totalPoints <= 32) || move.ply > 60)) {
+        if (move.ply > 16) {
+          reachedEndgame = true;
+          leftOpening = true;
+        }
+      }
+      if (!leftOpening && (move.ply > 20 || (a.classification !== 'book' && move.ply > 12))) {
+        leftOpening = true;
       }
 
-      // Critical moment detection:
-      // Blunder, mistake, missed win, or win probability loss >= 15%
+      if (reachedEndgame) {
+        (isWhite ? endW : endB).push(a.moveAccuracy);
+      } else if (!leftOpening) {
+        (isWhite ? openingW : openingB).push(a.moveAccuracy);
+      } else {
+        (isWhite ? middleW : middleB).push(a.moveAccuracy);
+      }
+
+      // Critical moments: turning points (brilliant, great, missed_win, mistake, blunder)
       if (
+        a.classification === 'brilliant' ||
+        a.classification === 'great' ||
         a.classification === 'blunder' ||
         a.classification === 'mistake' ||
         a.classification === 'missed_win' ||

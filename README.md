@@ -1,91 +1,55 @@
-# Chessley ♟️⚡ (v2.0 Max Level Edition)
+# Chessley
 
-> **Precision Chess.com Stockfish 19 Game Analyzer — Multi-Core Parallel Architecture**
+> **Chess.com-style Game Review & Live Stockfish 19 Analyzer**
 
-Chessley is a high-accuracy, lightning-fast chess game analyzer powered by real **Stockfish 19 WebAssembly**, multi-core Web Worker parallel architecture, mathematical win-probability accuracy modeling, and a high-performance workstation interface.
+Chessley is a client-side chess game analyzer and reviewer powered by **Stockfish 19 WebAssembly**, a multi-worker analysis scheduler, ECO opening book detection, and a Chess.com dark-mode 3-column workstation interface.
 
 ---
 
-## Features
+## Key Capabilities
 
-- **v2.0 Max Level (Grandmaster) Engine & Multi-Worker Architecture**:
-  - **Max Level Mode**: Depth 24+, 128MB Hash table, Skill Level 20, with target depth configurable up to 30.
-  - **Parallel Multi-Worker Pool**: Dynamically provisions concurrent background Web Workers (`navigator.hardwareConcurrency` aware) delivering 2x–4x faster whole-game analysis.
-  - **Dedicated Interactive Worker**: Fully decoupled interactive worker ensures instantaneous, zero-latency live board scrubbing even while whole-game background analysis is underway.
-  - **FEN Position Deduplication**: Automatically eliminates redundant evaluations across repeated board states.
-  - Strongly typed UCI parser with request ID race-condition guards and cancellation support.
-- **Multi-Pass Adaptive Priority Scheduler**:
-  - **Priority 100**: Instant live analysis for the current visible board position.
-  - **Pass 1**: Rapid parallel scan across all unique plies.
-  - **Pass 2**: Deep refinement targeting blunders, mistakes, and tactical swings at depth 24.
-- **Mathematical Accuracy & Classification Model**:
-  - Standard Lichess/Chess.com sigmoid win probability model:
-    $$WP(cp) = \frac{100}{1 + e^{-0.00368208 \times cp}}$$
-    $$Accuracy = 103.1668 \times e^{-0.04354 \times Loss} - 3.1668$$
-  - Move classification: Brilliant (`!!`), Great (`!`), Best (`★`), Excellent (`✓`), Good (`✓`), Inaccuracy (`?!`), Mistake (`?`), Blunder (`??`), Missed Win (`✕`).
-- **Workstation Interface & Luxury Visual Design**:
-  - Atmospheric celestial radial mesh background (`#060911` with purple/cyan ambient auras).
-  - Premium frosted glassmorphism cards (`backdrop-filter: blur(16px)`), subtle neon halos, and satin scrollbars.
-  - Interactive vector chessboard with 5 board themes: **Midnight Luxury** (Flagship Obsidian & Gold), Tournament Emerald, Dark Slate, Glass Ice, and Classic Wood.
-  - Double-beveled luxury board frame with violet ambient drop shadow, pulsating last-move gold overlay, selected square neon ring, and animated crimson check alerts.
-  - Dynamic SVG arrows with `feDropShadow` glowing filters: vibrant emerald for best moves, crimson/amber for blunders.
-  - In-place floating classification badges on destination squares with pop micro-animations.
-  - Precision vertical evaluation bar with glass container, advantage tick marks (±5, ±2, 0.00), and floating score pill.
-  - High-DPI Bezier spline evaluation flow with Catmull-Rom curvature interpolation, cyan/amethyst gradient fills, and interactive glass hover tooltip.
-  - Real-time engine statistics: depth, nodes, NPS, hash, and interactive clickable Principal Variation lines.
-  - Procedural Web Audio API sound synthesizer: zero-latency wooden clicks, captures, check bells, and blunder alerts.
-- **Chess.com Integration & Export**:
-  - Search public Chess.com username archives (`api.chess.com/pub/player/{user}/games/...`) for 1-click game loading.
-  - Pre-bundled featured master games (Kasparov's Immortal, Morphy Opera Game, Fischer Game 6).
-  - PGN paste and Chess.com URL resolver.
-  - Export annotated PGN with Stockfish comments (`{ [eval +0.8] Best }`, `{ [eval -2.4] Blunder }`), raw PGN, JSON dump, and FEN.
+- **Stockfish 19 WebAssembly Engine**:
+  - Dedicated interactive worker (multi-threaded WASM when `crossOriginIsolated` is active, with automatic single-threaded fallback) for responsive live exploration and MultiPV lines (`1L`–`3L`).
+  - Parallel background worker pool (`AnalysisScheduler`) with 4-field FEN deduplication, priority ordering from the current ply, and two-pass refinement (rapid scan followed by MultiPV=2 deep refinement on blunders, mistakes, misses, and tactical turning points).
+  - Two-tier caching via in-memory LRU and IndexedDB (`idb-keyval`).
+- **Chess.com-Style Game Review**:
+  - Sigmoid win-probability and CAPS accuracy scoring (`0%`–`100%`) plus phase accuracy (Opening, Middlegame, Endgame).
+  - Move classifications: Brilliant (`!!`), Great (`!`), Best (`★`), Excellent (`✓`), Good (`✓`), Book, Inaccuracy (`?!`), Mistake (`?`), Blunder (`??`), and Miss (`✕`).
+  - Coach commentary cards with **Show Best** variation preview and interactive **Retry** mistake drills.
+  - Built-in ECO opening book (`OpeningBook`) with transposition-aware opening detection.
+- **Interactive Chessboard & Workstation UI**:
+  - Drag-and-drop and click-to-move, right-click square highlights and custom analysis arrows, promotion picker, and touch swipe navigation.
+  - Vertical evaluation bar, Win-Probability advantage chart with key-moment markers, live captured-pieces & material advantage strips, and clock display (`[%clk]`).
+  - Synthesized Web Audio feedback for moves, captures, checks, castling, brilliant moves, and blunders.
+- **Import & Export**:
+  - Load games from Chess.com username archives (auto-oriented to the searched player), Lichess game URLs, Chess.com member URLs, pasted PGN/FEN, or built-in classic games.
+  - Copy or download Annotated PGN, Raw PGN, JSON analysis dumps, and FEN strings.
 
 ---
 
 ## Tech Stack
 
 - **Framework**: React 18 + TypeScript + Vite
-- **State Management**: Zustand (atomic selective subscriptions eliminating re-render lag)
-- **Chess Logic**: `chess.js` (move generation, legal validation, FEN, PGN)
-- **Engine**: Stockfish 19 WebAssembly
-- **Caching**: Multi-tier in-memory LRU + IndexedDB (`idb-keyval`)
-- **Testing**: Vitest (29 unit tests covering UCI, math, classifications, multi-worker engine pool, and tactical positions)
+- **State Management**: Zustand
+- **Chess Rules & PGN**: `chess.js`
+- **Engine**: Stockfish 19 WebAssembly (`public/engine/`)
+- **Persistence**: `idb-keyval` (IndexedDB analysis cache) + `localStorage` settings
+- **Testing**: Vitest
 - **Icons**: Lucide React
 
 ---
 
 ## Getting Started
 
-### Prerequisites
-
-- Node.js (v18+)
-- npm
-
-### Installation
-
 ```bash
-# Clone the repository
-git clone https://github.com/dvynshuu/chessley.git
-cd chessley
-
-# Install dependencies
 npm install
-
-# Start local development server
 npm run dev
 ```
 
-The application will be accessible at `http://localhost:5173/` (or `http://localhost:5174/`).
-
-### Running Tests
+### Tests & Production Build
 
 ```bash
-npm run test
-```
-
-### Production Build
-
-```bash
+npm test
 npm run build
 ```
 

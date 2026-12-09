@@ -1,12 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { ChessComClient, ChessComGameSummary } from '../../integrations/chesscom/ChessComClient';
-import { FEATURED_GAMES, FeaturedGame } from '../../integrations/chesscom/GameResolver';
+import { FEATURED_GAMES, FeaturedGame, GameResolver } from '../../integrations/chesscom/GameResolver';
+import { ChessGameModel } from '../../chess/ChessGame';
+import { PieceColor } from '../../chess/types';
 import { X, Search, FileText, Globe, Star, ArrowRight, Loader2 } from 'lucide-react';
 
 interface GameImportModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onLoadPgn: (pgn: string, source: 'chesscom' | 'pgn' | 'manual') => void;
+  onLoadPgn: (
+    pgn: string,
+    source: 'chesscom' | 'pgn' | 'manual',
+    preferredOrientation?: PieceColor
+  ) => void;
 }
 
 type ImportTab = 'username' | 'pgn' | 'url' | 'featured';
@@ -18,16 +24,21 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
 }) => {
   const [tab, setTab] = useState<ImportTab>('featured');
   const [username, setUsername] = useState('hikaru');
+  const [searchedUser, setSearchedUser] = useState('');
   const [gameUrl, setGameUrl] = useState('');
   const [pgnInput, setPgnInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fetchedGames, setFetchedGames] = useState<ChessComGameSummary[]>([]);
+  const [urlGames, setUrlGames] = useState<ChessComGameSummary[]>([]);
 
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
@@ -35,18 +46,62 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
 
   if (!isOpen) return null;
 
+  const tryValidateAndLoad = (
+    rawPgn: string,
+    source: 'chesscom' | 'pgn' | 'manual',
+    preferredOrientation: PieceColor = 'w'
+  ) => {
+    try {
+      // Validate parse before committing and closing modal
+      ChessGameModel.parsePgn(rawPgn, source);
+      onLoadPgn(rawPgn, source, preferredOrientation);
+      setError(null);
+      onClose();
+    } catch (err: any) {
+      setError(err?.message || 'Could not parse PGN or FEN. Please check the notation and try again.');
+    }
+  };
+
   const handleFetchUserGames = async () => {
-    if (!username.trim()) return;
+    const clean = username.trim();
+    if (!clean) {
+      setError('Please enter a Chess.com username.');
+      return;
+    }
     setIsLoading(true);
     setError(null);
     try {
-      const games = await ChessComClient.getRecentGames(username.trim(), 15);
+      const games = await ChessComClient.getRecentGames(clean, 15);
       if (games.length === 0) {
-        setError(`No recent games found for “${username}”.`);
+        setError(`No recent games found for “${clean}”.`);
       }
+      setSearchedUser(clean.toLowerCase());
       setFetchedGames(games);
     } catch (err: any) {
-      setError(err.message || 'Failed to fetch games from Chess.com');
+      setError(err?.message || 'Failed to fetch games from Chess.com');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleResolveUrl = async () => {
+    if (!gameUrl.trim()) {
+      setError('Please enter a Lichess game URL or Chess.com member URL.');
+      return;
+    }
+    setIsLoading(true);
+    setError(null);
+    setUrlGames([]);
+    try {
+      const res = await GameResolver.resolveUrl(gameUrl);
+      if (res.kind === 'pgn') {
+        tryValidateAndLoad(res.pgn, res.source, 'w');
+      } else {
+        setSearchedUser(res.username.toLowerCase());
+        setUrlGames(res.games);
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Could not resolve URL.');
     } finally {
       setIsLoading(false);
     }
@@ -54,28 +109,82 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
 
   const handleLoadPgnSubmit = () => {
     if (!pgnInput.trim()) {
-      setError('Please paste a valid PGN.');
+      setError('Please paste a valid PGN or FEN.');
       return;
     }
-    onLoadPgn(pgnInput.trim(), 'pgn');
-    onClose();
+    tryValidateAndLoad(pgnInput.trim(), 'pgn', 'w');
   };
 
   const handleFeaturedSelect = (featured: FeaturedGame) => {
-    onLoadPgn(featured.pgn, 'pgn');
-    onClose();
+    tryValidateAndLoad(featured.pgn, 'pgn', 'w');
   };
 
   const handleChessComGameSelect = (g: ChessComGameSummary) => {
-    onLoadPgn(g.pgn, 'chesscom');
-    onClose();
+    const orientation: PieceColor =
+      searchedUser && g.black.username.toLowerCase() === searchedUser ? 'b' : 'w';
+    tryValidateAndLoad(g.pgn, 'chesscom', orientation);
   };
+
+  const renderGameList = (games: ChessComGameSummary[], headerText: string) => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '320px', overflowY: 'auto' }}>
+      <div style={{ fontSize: '12px', color: '#9e9c99', fontWeight: 600 }}>{headerText}</div>
+      {games.map((g) => (
+        <button
+          key={g.id}
+          type="button"
+          aria-label={`Select game ${g.white.username} versus ${g.black.username}`}
+          onClick={() => handleChessComGameSelect(g)}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '10px 14px',
+            backgroundColor: '#302e2b',
+            borderRadius: '6px',
+            border: '1px solid #3c3a37',
+            cursor: 'pointer',
+            textAlign: 'left',
+            width: '100%',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.borderColor = '#81b64c';
+            e.currentTarget.style.backgroundColor = '#363431';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.borderColor = '#3c3a37';
+            e.currentTarget.style.backgroundColor = '#302e2b';
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: '13px', fontWeight: 700, color: '#ffffff' }}>
+              {g.white.username} ({g.white.rating || '?'}) vs {g.black.username} ({g.black.rating || '?'})
+            </div>
+            <div className="tabular-nums" style={{ fontSize: '11px', color: '#9e9c99', marginTop: '2px' }}>
+              {g.date} • {g.timeControl} •{' '}
+              {g.white.result === 'win' ? '1-0' : g.black.result === 'win' ? '0-1' : '1/2-1/2'}
+            </div>
+          </div>
+          <span
+            style={{
+              padding: '4px 10px',
+              backgroundColor: '#81b64c',
+              borderRadius: '4px',
+              color: '#ffffff',
+              fontSize: '11px',
+              fontWeight: 700,
+              flexShrink: 0,
+              marginLeft: '12px',
+            }}
+          >
+            Review
+          </span>
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="import-modal-title"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -91,6 +200,9 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
       }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="import-modal-title"
         style={{
           width: '100%',
           maxWidth: '660px',
@@ -105,7 +217,6 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
           color: '#ffffff',
         }}
       >
-        {/* Header */}
         <div
           style={{
             display: 'flex',
@@ -147,7 +258,6 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
           </button>
         </div>
 
-        {/* Tabs */}
         <div
           role="tablist"
           aria-label="Game import sources"
@@ -162,7 +272,7 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
           {[
             { id: 'featured' as const, label: 'Featured Games', icon: Star },
             { id: 'username' as const, label: 'Chess.com', icon: Search },
-            { id: 'pgn' as const, label: 'Paste PGN', icon: FileText },
+            { id: 'pgn' as const, label: 'Paste PGN / FEN', icon: FileText },
             { id: 'url' as const, label: 'Game URL', icon: Globe },
           ].map((t) => {
             const Icon = t.icon;
@@ -203,7 +313,6 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
           })}
         </div>
 
-        {/* Body */}
         <div
           role="tabpanel"
           id={`tabpanel-${tab}`}
@@ -324,77 +433,24 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
                     opacity: isLoading ? 0.7 : 1,
                   }}
                 >
-                  {isLoading ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Search size={16} aria-hidden="true" />}
+                  {isLoading ? (
+                    <Loader2 size={16} className="spin" aria-hidden="true" />
+                  ) : (
+                    <Search size={16} aria-hidden="true" />
+                  )}
                   Fetch Games
                 </button>
               </div>
 
-              {fetchedGames.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '340px', overflowY: 'auto' }}>
-                  <div style={{ fontSize: '12px', color: '#9e9c99', fontWeight: 600 }}>
-                    Recent games from Chess.com archives:
-                  </div>
-                  {fetchedGames.map((g) => (
-                    <button
-                      key={g.id}
-                      type="button"
-                      aria-label={`Select game ${g.white.username} versus ${g.black.username}`}
-                      onClick={() => handleChessComGameSelect(g)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '10px 14px',
-                        backgroundColor: '#302e2b',
-                        borderRadius: '6px',
-                        border: '1px solid #3c3a37',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        width: '100%',
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.borderColor = '#81b64c';
-                        e.currentTarget.style.backgroundColor = '#363431';
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.borderColor = '#3c3a37';
-                        e.currentTarget.style.backgroundColor = '#302e2b';
-                      }}
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: '13px', fontWeight: 700, color: '#ffffff' }}>
-                          {g.white.username} ({g.white.rating}) vs {g.black.username} ({g.black.rating})
-                        </div>
-                        <div className="tabular-nums" style={{ fontSize: '11px', color: '#9e9c99', marginTop: '2px' }}>
-                          {g.date} • {g.timeControl} •{' '}
-                          {g.white.result === 'win' ? '1-0' : g.black.result === 'win' ? '0-1' : '1/2-1/2'}
-                        </div>
-                      </div>
-                      <span
-                        style={{
-                          padding: '4px 10px',
-                          backgroundColor: '#81b64c',
-                          borderRadius: '4px',
-                          color: '#ffffff',
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          flexShrink: 0,
-                          marginLeft: '12px',
-                        }}
-                      >
-                        Review
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
+              {fetchedGames.length > 0 &&
+                renderGameList(fetchedGames, 'Recent games from Chess.com archives:')}
             </div>
           )}
 
           {tab === 'pgn' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <label htmlFor="import-pgn" className="sr-only">
-                PGN Content
+                PGN or FEN Content
               </label>
               <textarea
                 id="import-pgn"
@@ -435,33 +491,60 @@ export const GameImportModal: React.FC<GameImportModalProps> = ({
           {tab === 'url' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <label htmlFor="import-url" className="sr-only">
-                Chess.com Game URL
+                Game or Profile URL
               </label>
               <div style={{ fontSize: '13px', color: '#c3c2c0' }}>
-                Enter a Chess.com live or daily game URL:
+                Paste a Lichess game URL or a Chess.com member profile URL:
               </div>
-              <input
-                id="import-url"
-                name="gameUrl"
-                type="url"
-                autoComplete="off"
-                spellCheck={false}
-                value={gameUrl}
-                onChange={(e) => setGameUrl(e.target.value)}
-                placeholder="https://www.chess.com/game/live/123456789…"
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  backgroundColor: '#363431',
-                  border: '1px solid #484541',
-                  borderRadius: '6px',
-                  color: '#ffffff',
-                  fontSize: '13px',
-                }}
-              />
-              <div style={{ fontSize: '12px', color: '#9e9c99' }}>
-                Chess.com public API provides games via monthly player archives. If you know either player’s username, use the Chess.com tab for instant 1-click loading.
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <input
+                  id="import-url"
+                  name="gameUrl"
+                  type="url"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={gameUrl}
+                  onChange={(e) => setGameUrl(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleResolveUrl()}
+                  placeholder="https://lichess.org/abcdefgh or https://www.chess.com/member/hikaru"
+                  style={{
+                    flex: 1,
+                    padding: '10px 14px',
+                    backgroundColor: '#363431',
+                    border: '1px solid #484541',
+                    borderRadius: '6px',
+                    color: '#ffffff',
+                    fontSize: '13px',
+                  }}
+                />
+                <button
+                  type="button"
+                  className="chesscom-btn-green"
+                  onClick={handleResolveUrl}
+                  disabled={isLoading}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '10px 18px',
+                    fontSize: '13px',
+                    opacity: isLoading ? 0.7 : 1,
+                  }}
+                >
+                  {isLoading ? (
+                    <Loader2 size={16} className="spin" aria-hidden="true" />
+                  ) : (
+                    <Globe size={16} aria-hidden="true" />
+                  )}
+                  Load URL
+                </button>
               </div>
+              <div style={{ fontSize: '12px', color: '#9e9c99', lineHeight: 1.45 }}>
+                Supports direct Lichess game imports and Chess.com player profile links. For individual Chess.com game links, search either player’s username on the Chess.com tab.
+              </div>
+
+              {urlGames.length > 0 &&
+                renderGameList(urlGames, `Recent games for ${searchedUser}:`)}
             </div>
           )}
         </div>

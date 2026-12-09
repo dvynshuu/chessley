@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useRef } from 'react';
+import { BookOpen } from 'lucide-react';
 import { ChessGame, MoveAnalysis, MoveClassification } from '../../chess/types';
 import { CLASSIFICATION_META } from '../../chess/Classification';
+import { ClassificationIcon } from '../chessboard/ClassificationIcon';
 
 interface MoveListProps {
   game: ChessGame;
   analyses: Record<number, MoveAnalysis>;
   currentPly: number;
+  openingLabel?: string | null;
   onSelectPly: (ply: number) => void;
 }
 
@@ -43,7 +46,13 @@ const MoveCell: React.FC<{
   activeItemRef,
   onSelectPly,
 }) => {
-  if (!san || ply === undefined) return <div />;
+  if (!san || ply === undefined) {
+    return (
+      <div style={{ padding: '5px 8px', color: '#5b5853', fontSize: '12px' }}>
+        {sideLabel === 'White' ? '…' : ''}
+      </div>
+    );
+  }
 
   const meta = classification ? CLASSIFICATION_META[classification] : null;
   const showBadge =
@@ -58,6 +67,7 @@ const MoveCell: React.FC<{
       ref={isActive ? activeItemRef : undefined}
       onClick={() => onSelectPly(ply)}
       aria-label={`Move ${moveNumber}, ${sideLabel}: ${san}`}
+      aria-current={isActive ? 'step' : undefined}
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -87,25 +97,8 @@ const MoveCell: React.FC<{
       </span>
 
       {showBadge && meta && (
-        <span
-          title={meta.name}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minWidth: '18px',
-            height: '18px',
-            padding: '0 4px',
-            borderRadius: '9px',
-            backgroundColor: meta.color,
-            color: '#ffffff',
-            fontSize: '10px',
-            fontWeight: 800,
-            flexShrink: 0,
-            marginLeft: '4px',
-          }}
-        >
-          {meta.symbol}
+        <span title={meta.name} style={{ marginLeft: '4px', display: 'inline-flex', flexShrink: 0 }}>
+          <ClassificationIcon classification={classification} size={17} />
         </span>
       )}
     </button>
@@ -182,6 +175,7 @@ export const MoveList: React.FC<MoveListProps> = ({
   game,
   analyses,
   currentPly,
+  openingLabel,
   onSelectPly,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -215,51 +209,135 @@ export const MoveList: React.FC<MoveListProps> = ({
     return pairs;
   }, [game.moves]);
 
+  // Scroll only inside containerRef so document viewport never jumps
   useEffect(() => {
-    if (activeItemRef.current) {
-      activeItemRef.current.scrollIntoView({
+    const container = containerRef.current;
+    const item = activeItemRef.current;
+    if (!container || !item) return;
+    if (container.clientHeight === 0) return;
+
+    const itemTop = item.offsetTop - container.offsetTop;
+    const itemBottom = itemTop + item.offsetHeight;
+    const viewTop = container.scrollTop;
+    const viewBottom = viewTop + container.clientHeight;
+
+    if (itemTop < viewTop + 8) {
+      container.scrollTo({ top: Math.max(0, itemTop - 16), behavior: 'smooth' });
+    } else if (itemBottom > viewBottom - 8) {
+      container.scrollTo({
+        top: itemBottom - container.clientHeight + 16,
         behavior: 'smooth',
-        block: 'nearest',
       });
     }
   }, [currentPly]);
 
+  const displayOpening =
+    openingLabel ||
+    (game.eco && game.opening
+      ? `${game.eco} · ${game.opening}`
+      : game.opening || (game.eco ? `ECO ${game.eco}` : null));
+
+  const resultDescription =
+    game.result === '1-0'
+      ? 'White wins'
+      : game.result === '0-1'
+      ? 'Black wins'
+      : game.result === '1/2-1/2'
+      ? 'Draw'
+      : null;
+
   return (
-    <div
-      ref={containerRef}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        flex: 1,
-        minHeight: '180px',
-        overflowY: 'auto',
-        backgroundColor: '#262421',
-        fontSize: '13px',
-      }}
-    >
-      {movePairs.length === 0 ? (
-        <div style={{ padding: '20px', textAlign: 'center', color: '#797774', fontSize: '13px' }}>
-          No moves loaded. Import a game or PGN to begin.
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+      {displayOpening && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '6px 12px',
+            backgroundColor: '#21201d',
+            borderBottom: '1px solid #1b1a17',
+            fontSize: '11px',
+            fontWeight: 600,
+            color: '#c3c2c0',
+          }}
+        >
+          <BookOpen size={13} color="#a88865" aria-hidden="true" style={{ flexShrink: 0 }} />
+          <span
+            style={{
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {displayOpening}
+          </span>
         </div>
-      ) : (
-        movePairs.map((pair, idx) => (
-          <MovePairRow
-            key={`move_row_${pair.moveNumber}`}
-            moveNumber={pair.moveNumber}
-            rowIndex={idx}
-            whiteSan={pair.white?.san}
-            whitePly={pair.white?.ply}
-            blackSan={pair.black?.san}
-            blackPly={pair.black?.ply}
-            isWhiteActive={Boolean(pair.white && currentPly === pair.white.ply)}
-            isBlackActive={Boolean(pair.black && currentPly === pair.black.ply)}
-            whiteClassification={pair.white ? analyses[pair.white.ply]?.classification : undefined}
-            blackClassification={pair.black ? analyses[pair.black.ply]?.classification : undefined}
-            activeItemRef={activeItemRef}
-            onSelectPly={onSelectPly}
-          />
-        ))
       )}
+
+      <div
+        ref={containerRef}
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          flex: 1,
+          minHeight: '160px',
+          overflowY: 'auto',
+          backgroundColor: '#262421',
+          fontSize: '13px',
+          position: 'relative',
+        }}
+      >
+        {movePairs.length === 0 ? (
+          <div style={{ padding: '20px', textAlign: 'center', color: '#797774', fontSize: '13px' }}>
+            Position setup loaded. Play moves directly on the board to analyze lines.
+          </div>
+        ) : (
+          <>
+            {movePairs.map((pair, idx) => (
+              <MovePairRow
+                key={`move_row_${pair.moveNumber}_${idx}`}
+                moveNumber={pair.moveNumber}
+                rowIndex={idx}
+                whiteSan={pair.white?.san}
+                whitePly={pair.white?.ply}
+                blackSan={pair.black?.san}
+                blackPly={pair.black?.ply}
+                isWhiteActive={Boolean(pair.white && currentPly === pair.white.ply)}
+                isBlackActive={Boolean(pair.black && currentPly === pair.black.ply)}
+                whiteClassification={
+                  pair.white ? analyses[pair.white.ply]?.classification : undefined
+                }
+                blackClassification={
+                  pair.black ? analyses[pair.black.ply]?.classification : undefined
+                }
+                activeItemRef={activeItemRef}
+                onSelectPly={onSelectPly}
+              />
+            ))}
+
+            {resultDescription && (
+              <div
+                style={{
+                  padding: '10px 12px',
+                  textAlign: 'center',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  color: '#c3c2c0',
+                  backgroundColor: '#21201d',
+                  borderTop: '1px solid #1b1a17',
+                  marginTop: '4px',
+                }}
+              >
+                <span className="tabular-nums" style={{ color: '#ffffff', marginRight: '6px' }}>
+                  {game.result}
+                </span>
+                · {resultDescription}
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 };

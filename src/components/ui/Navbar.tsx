@@ -18,6 +18,7 @@ interface NavbarProps {
   analysisStatus: AnalysisGlobalStatus;
   progressPercent: number;
   hasAnalyses: boolean;
+  hasMoves: boolean;
   soundEnabled: boolean;
   activeSidebarTab: 'analysis' | 'review';
   onSelectSidebarTab: (tab: 'analysis' | 'review') => void;
@@ -36,6 +37,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   analysisStatus,
   progressPercent,
   hasAnalyses,
+  hasMoves,
   soundEnabled,
   activeSidebarTab,
   onSelectSidebarTab,
@@ -63,10 +65,11 @@ export const Navbar: React.FC<NavbarProps> = ({
       icon: Award,
       active: activeSidebarTab === 'review',
       onClick: () => {
-        if (hasAnalyses) {
+        if (hasAnalyses || !hasMoves) {
           onSelectSidebarTab('review');
         } else {
           onStartAnalysis();
+          onSelectSidebarTab('review');
         }
       },
     },
@@ -93,104 +96,119 @@ export const Navbar: React.FC<NavbarProps> = ({
     },
   ];
 
+  const renderPrimaryCta = (compactMobile: boolean) => {
+    if (!hasMoves) return null;
+
+    if (analysisStatus === 'idle' || analysisStatus === 'error') {
+      return (
+        <button
+          type="button"
+          className="chesscom-btn-green"
+          onClick={onStartAnalysis}
+          aria-label={analysisStatus === 'error' ? 'Retry Game Review' : 'Start Game Review'}
+          style={{
+            width: compactMobile ? 'auto' : '100%',
+            padding: compactMobile ? '7px 14px' : '9px 10px',
+            fontSize: '13px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+          }}
+        >
+          <Play size={compactMobile ? 13 : 14} fill="#ffffff" aria-hidden="true" />
+          <span className={compactMobile ? undefined : 'rail-label'}>
+            {analysisStatus === 'error' ? 'Retry' : 'Review'}
+          </span>
+        </button>
+      );
+    }
+
+    if (analysisStatus === 'analyzing') {
+      return (
+        <button
+          type="button"
+          className="chesscom-btn-dark"
+          onClick={onPauseAnalysis}
+          aria-label={`Pause analysis at ${progressPercent}%`}
+          style={{
+            width: compactMobile ? 'auto' : '100%',
+            padding: compactMobile ? '7px 12px' : '9px 8px',
+            fontSize: '12px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+          }}
+        >
+          <Pause size={compactMobile ? 13 : 14} aria-hidden="true" />
+          <span className={`${compactMobile ? '' : 'rail-label '}tabular-nums`}>
+            {progressPercent}%
+          </span>
+        </button>
+      );
+    }
+
+    if (analysisStatus === 'paused') {
+      return (
+        <button
+          type="button"
+          className="chesscom-btn-green"
+          onClick={onResumeAnalysis}
+          aria-label="Resume game review"
+          style={{
+            width: compactMobile ? 'auto' : '100%',
+            padding: compactMobile ? '7px 12px' : '9px 8px',
+            fontSize: '12px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+          }}
+        >
+          <Play size={compactMobile ? 13 : 14} fill="#ffffff" aria-hidden="true" />
+          <span className={compactMobile ? undefined : 'rail-label'}>Resume</span>
+        </button>
+      );
+    }
+
+    if (analysisStatus === 'complete') {
+      return (
+        <button
+          type="button"
+          className="chesscom-btn-green"
+          onClick={onOpenSummary}
+          aria-label="Open full game report"
+          style={{
+            width: compactMobile ? 'auto' : '100%',
+            padding: compactMobile ? '7px 12px' : '9px 8px',
+            fontSize: '12px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+          }}
+        >
+          <Award size={compactMobile ? 14 : 15} aria-hidden="true" />
+          <span className={compactMobile ? undefined : 'rail-label'}>Report</span>
+        </button>
+      );
+    }
+
+    return null;
+  };
+
   return (
     <>
-      {/* ── Desktop Chess.com Left Navigation Rail ── */}
+      {/* Desktop Left Navigation Rail */}
       <aside className="chesscom-left-rail" aria-label="Primary navigation">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          {/* Brand Header */}
           <div style={{ padding: '6px 14px 12px 14px' }}>
             <ChessleyLogo size={32} withWordmark />
           </div>
 
-          {/* Primary Action Button */}
-          <div style={{ padding: '0 10px 8px 10px' }}>
-            {analysisStatus === 'idle' && (
-              <button
-                type="button"
-                className="chesscom-btn-green"
-                onClick={onStartAnalysis}
-                aria-label="Start Game Review"
-                style={{
-                  width: '100%',
-                  padding: '9px 10px',
-                  fontSize: '13px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                }}
-              >
-                <Play size={14} fill="#ffffff" aria-hidden="true" />
-                <span className="rail-label">Review</span>
-              </button>
-            )}
+          <div style={{ padding: '0 10px 8px 10px' }}>{renderPrimaryCta(false)}</div>
 
-            {analysisStatus === 'analyzing' && (
-              <button
-                type="button"
-                className="chesscom-btn-dark"
-                onClick={onPauseAnalysis}
-                aria-label={`Pause analysis at ${progressPercent}%`}
-                style={{
-                  width: '100%',
-                  padding: '9px 8px',
-                  fontSize: '12px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                }}
-              >
-                <Pause size={14} aria-hidden="true" />
-                <span className="rail-label tabular-nums">{progressPercent}%</span>
-              </button>
-            )}
-
-            {analysisStatus === 'paused' && (
-              <button
-                type="button"
-                className="chesscom-btn-green"
-                onClick={onResumeAnalysis}
-                aria-label="Resume game review"
-                style={{
-                  width: '100%',
-                  padding: '9px 8px',
-                  fontSize: '12px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                }}
-              >
-                <Play size={14} fill="#ffffff" aria-hidden="true" />
-                <span className="rail-label">Resume</span>
-              </button>
-            )}
-
-            {analysisStatus === 'complete' && (
-              <button
-                type="button"
-                className="chesscom-btn-green"
-                onClick={onOpenSummary}
-                aria-label="Open full game report"
-                style={{
-                  width: '100%',
-                  padding: '9px 8px',
-                  fontSize: '12px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                }}
-              >
-                <Award size={15} aria-hidden="true" />
-                <span className="rail-label">Report</span>
-              </button>
-            )}
-          </div>
-
-          {/* Rail Menu Items */}
           <nav style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -242,7 +260,6 @@ export const Navbar: React.FC<NavbarProps> = ({
           </nav>
         </div>
 
-        {/* Bottom Utility Actions */}
         <div
           style={{
             display: 'flex',
@@ -256,7 +273,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             className="rail-nav-btn"
             onClick={onFlipBoard}
-            title="Flip Board"
+            title="Flip Board (F)"
             aria-label="Flip board orientation"
             style={{
               display: 'flex',
@@ -324,7 +341,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </aside>
 
-      {/* ── Mobile / Tablet Chess.com Top Bar ── */}
+      {/* Mobile / Tablet Top Bar */}
       <header
         className="chesscom-mobile-header"
         style={{
@@ -343,79 +360,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <ChessleyLogo size={30} withWordmark />
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {analysisStatus === 'idle' && (
-            <button
-              type="button"
-              className="chesscom-btn-green"
-              onClick={onStartAnalysis}
-              aria-label="Start Game Review"
-              style={{
-                padding: '7px 14px',
-                fontSize: '13px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-              }}
-            >
-              <Play size={13} fill="#ffffff" aria-hidden="true" />
-              <span>Review</span>
-            </button>
-          )}
-
-          {analysisStatus === 'analyzing' && (
-            <button
-              type="button"
-              className="chesscom-btn-dark"
-              onClick={onPauseAnalysis}
-              aria-label={`Pause analysis at ${progressPercent}%`}
-              style={{
-                padding: '7px 12px',
-                fontSize: '12px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-              }}
-            >
-              <Pause size={13} aria-hidden="true" />
-              <span className="tabular-nums">{progressPercent}%</span>
-            </button>
-          )}
-
-          {analysisStatus === 'paused' && (
-            <button
-              type="button"
-              className="chesscom-btn-green"
-              onClick={onResumeAnalysis}
-              style={{
-                padding: '7px 12px',
-                fontSize: '12px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-              }}
-            >
-              <Play size={13} fill="#ffffff" aria-hidden="true" />
-              <span>Resume</span>
-            </button>
-          )}
-
-          {analysisStatus === 'complete' && (
-            <button
-              type="button"
-              className="chesscom-btn-green"
-              onClick={onOpenSummary}
-              style={{
-                padding: '7px 12px',
-                fontSize: '12px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-              }}
-            >
-              <Award size={14} aria-hidden="true" />
-              <span>Report</span>
-            </button>
-          )}
+          {renderPrimaryCta(true)}
 
           <button
             type="button"

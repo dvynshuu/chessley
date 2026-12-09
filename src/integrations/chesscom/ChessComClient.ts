@@ -19,9 +19,6 @@ export interface ChessComGameSummary {
 
 export class ChessComClient {
   private static readonly BASE_URL = 'https://api.chess.com/pub';
-  private static readonly HEADERS = {
-    'User-Agent': 'Chessley-Stockfish-Analyzer/1.0 (contact@chessley.app)',
-  };
 
   /**
    * Retrieves list of monthly archive URLs for a username.
@@ -30,7 +27,7 @@ export class ChessComClient {
     const cleanUser = username.trim().toLowerCase();
     const url = `${this.BASE_URL}/player/${encodeURIComponent(cleanUser)}/games/archives`;
 
-    const res = await fetch(url, { headers: this.HEADERS });
+    const res = await fetch(url);
     if (!res.ok) {
       if (res.status === 404) {
         throw new Error(`Chess.com user "${cleanUser}" not found.`);
@@ -39,45 +36,45 @@ export class ChessComClient {
     }
 
     const data = await res.json();
-    return data.archives || [];
+    return Array.isArray(data.archives) ? data.archives : [];
   }
 
   /**
    * Retrieves games from a monthly archive URL.
    */
   public static async getMonthlyGames(archiveUrl: string): Promise<ChessComGameSummary[]> {
-    const res = await fetch(archiveUrl, { headers: this.HEADERS });
+    const res = await fetch(archiveUrl);
     if (!res.ok) {
       throw new Error(`Failed to load archive: ${res.statusText}`);
     }
 
     const data = await res.json();
-    const games = data.games || [];
+    const games = Array.isArray(data.games) ? data.games : [];
 
     return games
-      .filter((g: any) => g.pgn)
+      .filter((g: any) => Boolean(g?.pgn))
       .map((g: any) => {
         const dateStr = g.end_time ? new Date(g.end_time * 1000).toISOString().split('T')[0] : '';
         return {
           id: g.url || `chesscom_${g.end_time}`,
-          url: g.url,
+          url: g.url || '',
           pgn: g.pgn,
           timeControl: g.time_control || 'Standard',
-          endTime: g.end_time,
+          endTime: g.end_time || 0,
           date: dateStr,
           white: {
-            username: g.white.username,
-            rating: g.white.rating,
-            result: g.white.result,
+            username: g.white?.username || 'White',
+            rating: g.white?.rating || 0,
+            result: g.white?.result || '',
           },
           black: {
-            username: g.black.username,
-            rating: g.black.rating,
-            result: g.black.result,
+            username: g.black?.username || 'Black',
+            rating: g.black?.rating || 0,
+            result: g.black?.result || '',
           },
         };
       })
-      .reverse(); // Most recent first
+      .reverse();
   }
 
   /**
@@ -89,11 +86,9 @@ export class ChessComClient {
       return [];
     }
 
-    // Take the most recent archive month
     const latestArchive = archives[archives.length - 1];
     const games = await this.getMonthlyGames(latestArchive);
 
-    // If latest month has fewer games than requested, optionally check previous month
     if (games.length < maxGames && archives.length > 1) {
       const prevArchive = archives[archives.length - 2];
       const prevGames = await this.getMonthlyGames(prevArchive);

@@ -9,62 +9,24 @@
 :root {
   /* ── Chess.com Dark Mode Surface Palette ── */
   --bg-canvas: #302e2b;
-  --bg-main: #302e2b;
   --bg-sidebar: #262421;
-  --bg-surface-1: #262421;
   --bg-surface-2: #21201d;
   --bg-surface-3: #363431;
-  --bg-surface-hover: #3f3d3a;
   --bg-surface-active: #484541;
   --bg-row-alt: #2b2926;
 
-  /* ── Borders ── */
-  --border-subtle: 1px solid rgba(255, 255, 255, 0.07);
-  --border-default: 1px solid #3c3a37;
-  --border-dark: 1px solid #1b1a17;
-  --border-green: 1px solid #81b64c;
-
-  /* ── Typography Colors ── */
-  --text-primary: #ffffff;
-  --text-secondary: #dad8d6;
-  --text-muted: #9e9c99;
-  --text-dim: #797774;
-
-  /* ── Chess.com Brand Green & 3D Bevel Accents ── */
+  /* ── Brand Green & 3D Bevel Accents ── */
   --chess-green: #81b64c;
   --chess-green-hover: #95c65f;
   --chess-green-shadow: #45753c;
   --chess-dark-btn: #3c3a37;
   --chess-dark-btn-hover: #494743;
   --chess-dark-btn-shadow: #21201d;
-
-  /* ── Chess.com Classification Palette ── */
-  --class-brilliant: #1baca6;
-  --class-great: #5c8bb0;
-  --class-best: #96bc4b;
-  --class-excellent: #96bc4b;
-  --class-good: #95af8a;
-  --class-book: #a88865;
-  --class-inaccuracy: #f7c631;
-  --class-mistake: #ffa459;
-  --class-blunder: #fa412d;
-  --class-miss: #ff7769;
-
-  /* ── Elevation & Radii ── */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45);
-  --shadow-modal: 0 20px 50px rgba(0, 0, 0, 0.75);
-
-  --radius-xs: 3px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
 }
 
 body {
   background-color: var(--bg-canvas);
-  color: var(--text-primary);
+  color: #ffffff;
   font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -168,16 +130,12 @@ input, textarea {
   font-weight: 700;
   border-radius: 6px;
   z-index: 100;
-  box-shadow: var(--shadow-md);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;
-}
-
-.text-balance {
-  text-wrap: balance;
 }
 
 .virtual-row {
@@ -204,7 +162,6 @@ input, textarea {
   background: #5b5853;
 }
 
-/* Animations */
 @keyframes badgePop {
   0% {
     transform: scale(0.82);
@@ -247,7 +204,6 @@ input, textarea {
   animation: spin 1s linear infinite;
 }
 
-/* Chessboard Pieces */
 .chessboard-piece {
   width: 88%;
   height: 88%;
@@ -268,7 +224,6 @@ input, textarea {
   }
 }
 
-/* Mobile Optimization */
 * {
   -webkit-tap-highlight-color: transparent;
 }
@@ -338,7 +293,6 @@ html, body {
   overflow: hidden;
 }
 
-/* Mobile Header hidden on desktop */
 .chesscom-mobile-header {
   display: none;
 }
@@ -347,7 +301,6 @@ html, body {
   display: none;
 }
 
-/* Compact medium desktop rail (1025px - 1240px) */
 @media (max-width: 1260px) and (min-width: 1025px) {
   .chesscom-shell {
     grid-template-columns: 68px minmax(0, 1fr) 380px;
@@ -364,7 +317,6 @@ html, body {
   }
 }
 
-/* Tablet & Mobile Stack (<= 1024px) */
 @media (max-width: 1024px) {
   .chesscom-shell {
     display: flex;
@@ -399,9 +351,6 @@ html, body {
 }
 
 @media (max-width: 640px) {
-  .chessley-wordmark-subtitle {
-    display: none !important;
-  }
   .mobile-btn-label {
     display: none !important;
   }

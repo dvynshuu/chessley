@@ -3,6 +3,7 @@ import { EngineManager } from '../engine/stockfish/EngineManager';
 import { AnalysisCache } from './AnalysisCache';
 import { GameAnalyzer } from './GameAnalyzer';
 import { EngineAnalysisResult } from '../engine/stockfish/EngineTypes';
+import { isMaterialSacrifice } from '../chess/Classification';
 
 export interface SchedulerCallbacks {
   onPlyComplete?: (ply: number, analysis: MoveAnalysis) => void;
@@ -16,12 +17,10 @@ export class AnalysisScheduler {
   private engineManager = EngineManager.getInstance();
   private cache = AnalysisCache.getInstance();
 
-  private isRunning = false;
   private isPaused = false;
   private pauseResolvers: Array<() => void> = [];
   private abortController: AbortController | null = null;
 
-  private currentGame: ChessGame | null = null;
   private lastGameId: string | null = null;
   private analyses: Record<number, MoveAnalysis> = {};
   private positionEvaluations: Map<string, EngineAnalysisResult> = new Map();
@@ -33,19 +32,6 @@ export class AnalysisScheduler {
       AnalysisScheduler.instance = new AnalysisScheduler();
     }
     return AnalysisScheduler.instance;
-  }
-
-  public getAnalyses(): Record<number, MoveAnalysis> {
-    return { ...this.analyses };
-  }
-
-  public getSummary(): GameSummary | null {
-    if (!this.currentGame) return null;
-    return GameAnalyzer.computeSummary(this.currentGame, this.analyses);
-  }
-
-  public get active(): boolean {
-    return this.isRunning;
   }
 
   private async waitIfPaused(signal: AbortSignal): Promise<void> {
@@ -71,17 +57,22 @@ export class AnalysisScheduler {
   ): Promise<void> {
     this.stop();
 
-    this.currentGame = game;
     this.analyses = {};
     this.positionEvaluations = new Map();
     this.callbacks = callbacks;
-    this.isRunning = true;
     this.isPaused = false;
     this.abortController = new AbortController();
 
     const signal = this.abortController.signal;
 
     try {
+      if (game.moves.length === 0) {
+        const emptySummary = GameAnalyzer.computeSummary(game, {});
+        this.callbacks.onProgress?.(0, 0, 100);
+        this.callbacks.onComplete?.(emptySummary);
+        return;
+      }
+
       await this.engineManager.ensurePoolReady();
       if (this.lastGameId !== game.id) {
         await this.engineManager.newGame(false);
@@ -112,9 +103,9 @@ export class AnalysisScheduler {
         pass2TimeMs = 400;
       } else if (config.mode === 'custom') {
         pass1Depth = Math.max(10, Math.floor(config.depth * 0.7));
-        pass1TimeMs = Math.floor((config.timeLimitMs || 1000) * 0.4);
+        pass1TimeMs = Math.floor((config.timeLimitMs || 1500) * 0.4);
         pass2Depth = config.depth;
-        pass2TimeMs = config.timeLimitMs || 1000;
+        pass2TimeMs = config.timeLimitMs || 1800;
       }
 
       const fens: string[] = [
@@ -127,7 +118,7 @@ export class AnalysisScheduler {
 
       const normalizedKeys = fens.map((f) => AnalysisCache.normalizeFenKey(f));
 
-      // Build deduplicated queue ordered outward from priorityPly (or start)
+      // Build deduplicated queue ordered outward from priorityPly
       const uniqueMap = new Map<string, string>();
       const startIndex = Math.max(0, Math.min(priorityPly, fens.length - 1));
       const orderIndices: number[] = [];
@@ -147,19 +138,22 @@ export class AnalysisScheduler {
       let completedPass1 = 0;
       const concurrency = Math.max(2, this.engineManager.getWorkerCount() - 1);
 
+      const evaluatePlyFromMap = (ply: number) => {
+        const prevKey = normalizedKeys[ply - 1];
+        const currKey = normalizedKeys[ply];
+        const evalBefore = this.positionEvaluations.get(prevKey);
+        const evalAfter = this.positionEvaluations.get(currKey);
+        if (evalBefore && evalAfter) {
+          const moveAnalysis = GameAnalyzer.evaluateMove(game, ply, evalBefore, evalAfter);
+          this.analyses[ply] = moveAnalysis;
+          this.callbacks.onPlyComplete?.(ply, moveAnalysis);
+        }
+      };
+
       const checkAndCompletePlies = () => {
         for (let i = 1; i <= game.moves.length; i++) {
           if (this.analyses[i]) continue;
-          const prevKey = normalizedKeys[i - 1];
-          const currKey = normalizedKeys[i];
-          const evalBefore = this.positionEvaluations.get(prevKey);
-          const evalAfter = this.positionEvaluations.get(currKey);
-
-          if (evalBefore && evalAfter) {
-            const moveAnalysis = GameAnalyzer.evaluateMove(game, i, evalBefore, evalAfter);
-            this.analyses[i] = moveAnalysis;
-            this.callbacks.onPlyComplete?.(i, moveAnalysis);
-          }
+          evaluatePlyFromMap(i);
         }
       };
 
@@ -185,7 +179,6 @@ export class AnalysisScheduler {
               multiPv: 1,
               signal,
             });
-            // Persist in cache without stalling worker loop
             void this.cache.set(fen, pass1Depth, evalResult);
           }
 
@@ -194,7 +187,7 @@ export class AnalysisScheduler {
 
           checkAndCompletePlies();
 
-          const pct = Math.min(72, Math.round((completedPass1 / Math.max(1, totalUnique)) * 72));
+          const pct = Math.min(70, Math.round((completedPass1 / Math.max(1, totalUnique)) * 70));
           this.callbacks.onProgress?.(completedPass1, totalUnique, pct);
         }
       };
@@ -202,16 +195,35 @@ export class AnalysisScheduler {
       await Promise.all(Array.from({ length: concurrency }, () => runWorkerPass1()));
       checkAndCompletePlies();
 
-      // PASS 2: Parallel Deep Tactical Refinement with MultiPV=2 on Critical Plies
+      // PASS 2: Parallel Deep Tactical Refinement with MultiPV=2
+      // Refines BOTH errors (mistakes/blunders/misses) AND tactical sacrifices / sharp best moves!
       if (!signal.aborted) {
         const criticalPlies = Object.values(this.analyses)
-          .filter(
-            (a) =>
+          .filter((a) => {
+            if (
               a.classification === 'blunder' ||
               a.classification === 'mistake' ||
               a.classification === 'missed_win' ||
-              a.winProbabilityLoss >= 10
-          )
+              a.winProbabilityLoss >= 8
+            ) {
+              return true;
+            }
+            const move = game.moves[a.ply - 1];
+            if (move && a.classification !== 'book') {
+              if (a.classification === 'brilliant' || a.classification === 'great') return true;
+              if (a.classification === 'best' && isMaterialSacrifice(move)) return true;
+              // Detect sharp tactical turning points where advantage swung cleanly
+              if (
+                a.classification === 'best' &&
+                a.winProbabilityBefore <= 55 &&
+                a.winProbabilityAfter >= 55 &&
+                move.ply > 6
+              ) {
+                return true;
+              }
+            }
+            return false;
+          })
           .map((a) => a.ply);
 
         const totalCritical = criticalPlies.length;
@@ -238,7 +250,12 @@ export class AnalysisScheduler {
               });
               void this.cache.set(targetFen, pass2Depth, res);
             }
-            this.positionEvaluations.set(normKey, res);
+            const prev = this.positionEvaluations.get(normKey);
+            const prevScoreRank = (prev?.depth || 0) * 10 + (prev?.multiPvLines?.length || 1);
+            const nextScoreRank = res.depth * 10 + (res.multiPvLines?.length || 1);
+            if (!prev || nextScoreRank >= prevScoreRank) {
+              this.positionEvaluations.set(normKey, res);
+            }
             return res;
           })();
           deepEvalPromiseMap.set(mapKey, p);
@@ -261,7 +278,6 @@ export class AnalysisScheduler {
               const move = game.moves[ply - 1];
               if (!move) continue;
 
-              // MultiPV=2 on fenBefore provides pvGapCp for Great Move (!) tactical singularity detection
               const [deepBefore, deepAfter] = await Promise.all([
                 getDeepEval(move.fenBefore, 2),
                 getDeepEval(move.fenAfter, 1),
@@ -273,7 +289,7 @@ export class AnalysisScheduler {
 
               completedPass2++;
               const pct =
-                72 + Math.round((completedPass2 / Math.max(1, totalCritical)) * 28);
+                70 + Math.round((completedPass2 / Math.max(1, totalCritical)) * 29);
               this.callbacks.onProgress?.(
                 totalUnique + completedPass2,
                 totalUnique + totalCritical,
@@ -283,6 +299,14 @@ export class AnalysisScheduler {
           };
 
           await Promise.all(Array.from({ length: concurrency }, () => runWorkerPass2()));
+
+          // Reconcile all plies with the highest-depth evaluations in positionEvaluations
+          // so ply[i].playedScoreAfter and ply[i+1].bestScoreBefore stay strictly consistent.
+          if (!signal.aborted) {
+            for (let i = 1; i <= game.moves.length; i++) {
+              evaluatePlyFromMap(i);
+            }
+          }
         }
       }
 
@@ -297,7 +321,6 @@ export class AnalysisScheduler {
         this.callbacks.onError?.(err);
       }
     } finally {
-      this.isRunning = false;
       this.isPaused = false;
       this.releasePauseWaiters();
     }
@@ -317,7 +340,6 @@ export class AnalysisScheduler {
       this.abortController.abort();
       this.abortController = null;
     }
-    this.isRunning = false;
     this.isPaused = false;
     this.releasePauseWaiters();
   }

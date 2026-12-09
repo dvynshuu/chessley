@@ -28,14 +28,12 @@ interface AnalysisState {
   startWholeGameAnalysis: (game: ChessGame, priorityPly?: number) => Promise<void>;
   pauseAnalysis: () => void;
   resumeAnalysis: () => void;
-  stopAnalysis: () => void;
   evaluateCurrentPosition: (
     fen: string,
     depth?: number,
     multiPv?: number,
     nextFenToPrefetch?: string | null
   ) => Promise<void>;
-  prefetchPosition: (fen: string, depth?: number, multiPv?: number) => Promise<void>;
   clearAnalysis: () => void;
 }
 
@@ -43,10 +41,24 @@ const scheduler = AnalysisScheduler.getInstance();
 const engineManager = EngineManager.getInstance();
 const cache = AnalysisCache.getInstance();
 
-// Active micro-batch buffer for whole-game analysis updates
 let pendingPlyBatch: Record<number, MoveAnalysis> = {};
 let flushBatchTimer: ReturnType<typeof setTimeout> | null = null;
 let interactiveEvalToken = 0;
+
+async function prefetchPosition(fen: string, depth = 24, multiPv = 3): Promise<void> {
+  if (cache.getSync(fen, depth, multiPv)) return;
+  const existing = await cache.get(fen, depth, multiPv);
+  if (existing) return;
+
+  const res = await engineManager.prefetchInteractive(fen, {
+    depth,
+    multiPv,
+    timeMs: 900,
+  });
+  if (res) {
+    void cache.set(fen, depth, res);
+  }
+}
 
 export const useAnalysisStore = create<AnalysisState>((set) => ({
   status: 'idle',
@@ -156,15 +168,6 @@ export const useAnalysisStore = create<AnalysisState>((set) => ({
     set({ status: 'analyzing' });
   },
 
-  stopAnalysis: () => {
-    scheduler.stop();
-    if (flushBatchTimer) {
-      clearTimeout(flushBatchTimer);
-      flushBatchTimer = null;
-    }
-    set({ status: 'idle' });
-  },
-
   evaluateCurrentPosition: async (
     fen: string,
     depth = 24,
@@ -184,13 +187,15 @@ export const useAnalysisStore = create<AnalysisState>((set) => ({
         isInteractiveEvaluating: false,
       });
       if (nextFenToPrefetch) {
-        void useAnalysisStore.getState().prefetchPosition(nextFenToPrefetch, depth, multiPv);
+        void prefetchPosition(nextFenToPrefetch, depth, multiPv);
       }
       return;
     }
 
-    // 2. Instant cached preview (even at shallower depth) while engine deepens
+    // 2. Instant cached preview while engine deepens (prevents eval bar depth-1 jitter)
     const syncPreview = cache.getBestAvailableSync(fen);
+    const previewDepthFloor = syncPreview ? Math.min(8, syncPreview.depth) : 0;
+
     if (syncPreview) {
       set({
         interactiveResult: syncPreview,
@@ -220,7 +225,7 @@ export const useAnalysisStore = create<AnalysisState>((set) => ({
         isInteractiveEvaluating: false,
       });
       if (nextFenToPrefetch) {
-        void useAnalysisStore.getState().prefetchPosition(nextFenToPrefetch, depth, multiPv);
+        void prefetchPosition(nextFenToPrefetch, depth, multiPv);
       }
       return;
     }
@@ -230,21 +235,27 @@ export const useAnalysisStore = create<AnalysisState>((set) => ({
         depth,
         multiPv,
         onInfo: (info) => {
-          if (token === interactiveEvalToken) {
-            set({
-              interactiveInfo: info,
-              interactiveInfoFen: fen,
-              isMultiThreadedEngine: engineManager.isMultiThreaded(),
-            });
+          if (token !== interactiveEvalToken) return;
+          // Hold deeper cached preview score until live search surpasses shallow noise
+          if (previewDepthFloor > 0 && info.depth < previewDepthFloor) {
+            return;
           }
+          set({
+            interactiveInfo: info,
+            interactiveInfoFen: fen,
+            isMultiThreadedEngine: engineManager.isMultiThreaded(),
+          });
         },
         onMultiPvUpdate: (lines) => {
-          if (token === interactiveEvalToken) {
-            set({
-              interactiveInfoFen: fen,
-              interactiveMultiPvLines: lines,
-            });
+          if (token !== interactiveEvalToken) return;
+          const leadDepth = lines[0]?.depth || 0;
+          if (previewDepthFloor > 0 && leadDepth < previewDepthFloor) {
+            return;
           }
+          set({
+            interactiveInfoFen: fen,
+            interactiveMultiPvLines: lines,
+          });
         },
       });
 
@@ -261,30 +272,14 @@ export const useAnalysisStore = create<AnalysisState>((set) => ({
         isMultiThreadedEngine: engineManager.isMultiThreaded(),
       });
 
-      // Speculative prefetch of next ply while engine is otherwise idle
       if (nextFenToPrefetch) {
-        void useAnalysisStore.getState().prefetchPosition(nextFenToPrefetch, depth, multiPv);
+        void prefetchPosition(nextFenToPrefetch, depth, multiPv);
       }
     } catch (err: any) {
       if (err?.name !== 'AbortError' && token === interactiveEvalToken) {
         console.error('[Interactive Engine Evaluation Error]:', err);
         set({ isInteractiveEvaluating: false });
       }
-    }
-  },
-
-  prefetchPosition: async (fen: string, depth = 24, multiPv = 3) => {
-    if (cache.getSync(fen, depth, multiPv)) return;
-    const existing = await cache.get(fen, depth, multiPv);
-    if (existing) return;
-
-    const res = await engineManager.prefetchInteractive(fen, {
-      depth,
-      multiPv,
-      timeMs: 900,
-    });
-    if (res) {
-      void cache.set(fen, depth, res);
     }
   },
 

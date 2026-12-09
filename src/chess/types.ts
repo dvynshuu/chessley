@@ -6,7 +6,6 @@ export interface Player {
   name: string;
   rating?: number;
   title?: string;
-  avatarUrl?: string;
 }
 
 export interface ChessMove {
@@ -22,7 +21,6 @@ export interface ChessMove {
   promotion?: string;
   fenBefore: string;
   fenAfter: string;
-  comment?: string;
   clock?: string;
 }
 
@@ -88,14 +86,6 @@ export interface MoveAnalysis {
   timeMs?: number;
   analyzedAt: number;
   engineVersion: string;
-}
-
-export type AnalysisStatus = 'queued' | 'analyzing' | 'complete' | 'cached' | 'failed' | 'cancelled';
-
-export interface PlyAnalysisState {
-  status: AnalysisStatus;
-  analysis?: MoveAnalysis;
-  error?: string;
 }
 
 export interface GameSummary {

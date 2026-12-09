@@ -131,6 +131,7 @@ export class StockfishClient {
           })
           .then(async () => {
             this.isReady = true;
+            this.isMultiThreadedActive = url === MULTI_THREAD_WASM;
             clearTimeout(timeout);
             await this.applyConfigInternal(this.activeConfig);
             resolve();
@@ -156,13 +157,12 @@ export class StockfishClient {
     this.appliedThreads = null;
     try {
       this.worker?.terminate();
-    } catch {}
+    } catch {
+      // Ignore worker termination errors
+    }
     this.worker = null;
   }
 
-  /**
-   * Serializes worker commands so stop/setoption/position/go never interleave.
-   */
   private enqueueOp<T>(fn: () => Promise<T>): Promise<T> {
     const next = this.operationChain.then(fn, fn);
     this.operationChain = next.then(
@@ -236,7 +236,7 @@ export class StockfishClient {
     });
   }
 
-  public sendCommand(cmd: string): void {
+  private sendCommand(cmd: string): void {
     if (!this.worker) return;
     this.worker.postMessage(cmd);
   }
@@ -248,7 +248,7 @@ export class StockfishClient {
     }
   }
 
-  public waitForLine(expected: string, timeoutMs = 8000): Promise<string> {
+  private waitForLine(expected: string, timeoutMs = 8000): Promise<string> {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.lineListeners.delete(listener);
@@ -267,10 +267,6 @@ export class StockfishClient {
     });
   }
 
-  /**
-   * Analyzes a single FEN position.
-   * Supports AbortSignal, MultiPV streaming, terminal fast-path, and serial queue protection.
-   */
   public async analyzePosition(
     fen: string,
     options: {
@@ -282,7 +278,7 @@ export class StockfishClient {
       signal?: AbortSignal;
     } = {}
   ): Promise<EngineAnalysisResult> {
-    // Fast path: Check for terminal position (Checkmate, Stalemate, Draw)
+    // Fast path for terminal positions (Checkmate, Stalemate, Draw)
     try {
       const chess = new Chess(fen);
       if (chess.isGameOver()) {
@@ -362,6 +358,7 @@ export class StockfishClient {
       await this.init();
     }
 
+    // Wait for any previous aborted/active search to emit readyok before starting a new search
     if (this.isSearching || this.activeStopPromise) {
       await this.stopInternal();
     }
@@ -411,7 +408,6 @@ export class StockfishClient {
           merged.set(k, v);
         }
         for (const [k, v] of exactMultiPvLines) {
-          // Only prefer exact line over bound if exact depth >= bound depth - 1
           const fb = fallbackMultiPvLines.get(k);
           if (!fb || v.depth >= fb.depth) {
             merged.set(k, v);
@@ -422,7 +418,7 @@ export class StockfishClient {
 
       const onAbort = () => {
         cleanup();
-        // Send stop immediately to halt WASM CPU usage without blocking caller
+        // Keep isSearching=true so the next queued search calls stopInternal() and waits for readyok
         if (this.worker && this.isSearching) {
           this.sendCommand('stop');
         }
@@ -548,14 +544,13 @@ export class StockfishClient {
         this.activeStopPromise = null;
 
         if (timedOut) {
-          // Recover from stuck worker automatically
           console.warn('[StockfishClient] Stop timed out; recycling worker.');
           this.resetWorkerState();
         }
         resolve();
       };
 
-      const timer = setTimeout(() => done(true), 600);
+      const timer = setTimeout(() => done(true), 2500);
 
       const listener = (line: string) => {
         if (line.includes('readyok')) {

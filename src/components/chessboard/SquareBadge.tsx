@@ -1,6 +1,7 @@
 import React from 'react';
 import { MoveClassification } from '../../chess/types';
 import { CLASSIFICATION_META } from '../../chess/Classification';
+import { ClassificationIcon } from './ClassificationIcon';
 
 interface SquareBadgeProps {
   classification: MoveClassification;
@@ -17,28 +18,19 @@ export const SquareBadge: React.FC<SquareBadgeProps> = ({ classification }) => {
       title={`${meta.name}: ${meta.description}`}
       style={{
         position: 'absolute',
-        top: '-2px',
-        right: '-2px',
-        width: '22px',
-        height: '22px',
+        top: '2px',
+        right: '2px',
         borderRadius: '50%',
-        backgroundColor: meta.color,
-        color: '#ffffff',
-        border: '2px solid #ffffff',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        fontSize: '10px',
-        fontWeight: 800,
-        fontFamily: "'Inter', sans-serif",
-        boxShadow: '0 2px 6px rgba(0, 0, 0, 0.45)',
+        border: '1.5px solid #ffffff',
+        boxShadow: '0 2px 6px rgba(0, 0, 0, 0.5)',
         zIndex: 15,
         userSelect: 'none',
         pointerEvents: 'auto',
+        display: 'flex',
         animation: 'badgePop 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275)',
       }}
     >
-      {meta.symbol}
+      <ClassificationIcon classification={classification} size={20} />
     </div>
   );
 };

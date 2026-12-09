@@ -8,3 +8,9 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
     <App />
   </React.StrictMode>
 );
+
+const preloader = document.getElementById('preloader-splash');
+if (preloader) {
+  preloader.style.opacity = '0';
+  setTimeout(() => preloader.remove(), 200);
+}

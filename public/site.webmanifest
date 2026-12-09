@@ -1,11 +1,11 @@
 {
-  "name": "Chessley — Precision Stockfish 19 Workstation",
+  "name": "Chessley — Chess.com Game Review & Stockfish 19 Analyzer",
   "short_name": "Chessley",
-  "description": "High-precision Chess.com and PGN game analyzer powered by Stockfish 19 WebAssembly.",
+  "description": "Precision Chess.com and PGN game review & analysis powered by Stockfish 19 WebAssembly.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#060911",
-  "theme_color": "#060911",
+  "background_color": "#302e2b",
+  "theme_color": "#302e2b",
   "orientation": "any",
   "icons": [
     {
